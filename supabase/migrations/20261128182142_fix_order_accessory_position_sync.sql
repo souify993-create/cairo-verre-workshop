@@ -1,0 +1,5 @@
+-- Historical correction retained for migration-history parity.
+-- The final order sync implementation uses the canonical top-level
+-- order.accessories collection and deterministic per-order positions.
+-- The constraint and sync function are established by the preceding
+-- relational_order_core and sync_orders_from_legacy_state migrations.
