@@ -54,7 +54,7 @@ test("relational projection rebuilds collections and nested records from child r
   assert.equal(payload.accessoryPurchases.length, 1);
   assert.equal("source_collection" in payload.accessoryPurchases[0]!, false);
   assert.equal(payload.supplierInvoices[0]?.lines[0]?.label, "Verre achat");
-  assert.equal(payload.supplierInvoices[0]?.payments[0]?.id, "sp-1");
+  assert.equal(payload.supplierInvoices[0]!.payments[0]!.id, "sp-1");
   assert.equal(payload.payrollWeeks[0]?.attendance[0]?.hours, 8);
   assert.equal(payload.payrollWeeks[0]?.advances[0]?.id, "advance-1");
   assert.equal(payload.payrollWeeks[0]?.salaryPayments[0]?.id, "salary-1");
