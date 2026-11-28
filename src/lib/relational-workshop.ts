@@ -109,6 +109,44 @@ export function buildRelationalWorkshopPayload(rows: RelationalWorkshopRows): Cl
   });
 }
 
+function sortById<T extends { id: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function canonicalJson(value: unknown): string {
+  const normalize = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(normalize);
+    if (item && typeof item === "object") {
+      return Object.fromEntries(Object.entries(item as Record<string, unknown>)
+        .filter(([, child]) => child !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, child]) => [key, normalize(child)]));
+    }
+    return item;
+  };
+  return JSON.stringify(normalize(value));
+}
+
+/** Compares all business collections exactly, ignoring only top-level collection order. */
+export function areWorkshopPayloadsEquivalent(
+  legacy: CloudWorkshopPayload,
+  relational: CloudWorkshopPayload,
+): boolean {
+  const sortCollections = (payload: CloudWorkshopPayload) => ({
+    version: payload.version,
+    orders: sortById(payload.orders),
+    accessoryPurchases: sortById(payload.accessoryPurchases),
+    supplierInvoices: sortById(payload.supplierInvoices),
+    expenses: sortById(payload.expenses),
+    employees: sortById(payload.employees),
+    payrollWeeks: sortById(payload.payrollWeeks),
+    customers: sortById(payload.customers ?? []),
+    independentInvoices: sortById(payload.independentInvoices ?? []),
+    drafts: sortById(payload.drafts),
+  });
+  return canonicalJson(sortCollections(legacy)) === canonicalJson(sortCollections(relational));
+}
+
 /** Read-only relational loader. The live app remains on workshop_state until parity is proven. */
 export async function loadRelationalWorkshopPayload(supabase: SupabaseClient): Promise<CloudWorkshopPayload> {
   const results = await Promise.all([
