@@ -12,7 +12,7 @@ type SourceRow<T> = { source_data: T };
 type DocumentSourceRow = { id?: string; source_kind: string; source_data: Draft | IndependentInvoiceRecord };
 type AccessoryPurchaseRow = { id: string; accessory_id: string; label_snapshot: string; quantity: number; source_data: Record<string, unknown> };
 type ChildRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; document_id?: string; line_type?: string; line_kind?: string; position?: number; source_data: Record<string, unknown> };
-type PaymentRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; source_data: Record<string, unknown> };
+type PaymentRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; position?: number; source_data: Record<string, unknown> };
 
 export type RelationalWorkshopRows = {
   orders: SourceRow<StoredOrder>[];
@@ -42,7 +42,7 @@ const sortByDate = <T,>(items: T[], getDate: (item: T) => unknown, getId: (item:
 const children = (rows: ChildRow[], key: "order_id" | "supplier_invoice_id" | "payroll_week_id" | "document_id", id: string): Record<string, unknown>[] =>
   rows.filter((row) => row[key] === id).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((row) => row.source_data);
 const payments = (rows: PaymentRow[], key: "order_id" | "supplier_invoice_id" | "payroll_week_id", id: string): Record<string, unknown>[] =>
-  rows.filter((row) => row[key] === id).map((row) => row.source_data);
+  rows.filter((row) => row[key] === id).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((row) => row.source_data);
 
 /** Rebuilds the legacy UI model from relational parent and child records, without reading workshop_state. */
 export function buildRelationalWorkshopPayload(rows: RelationalWorkshopRows): CloudWorkshopPayload {
@@ -115,20 +115,20 @@ export async function loadRelationalWorkshopPayload(supabase: SupabaseClient): P
     supabase.from("cv_orders").select("source_data").order("id"),
     supabase.from("cv_order_lines").select("order_id,line_type,position,source_data").order("position"),
     supabase.from("cv_order_accessories").select("order_id,position,source_data").order("position"),
-    supabase.from("cv_order_payments").select("order_id,source_data"),
-    supabase.from("cv_order_refunds").select("order_id,source_data"),
-    supabase.from("cv_order_avoirs").select("order_id,source_data"),
+    supabase.from("cv_order_payments").select("order_id,position,source_data").order("position"),
+    supabase.from("cv_order_refunds").select("order_id,position,source_data").order("position"),
+    supabase.from("cv_order_avoirs").select("order_id,position,source_data").order("position"),
     supabase.from("cv_accessory_stock_movements").select("id,accessory_id,label_snapshot,quantity,source_data")
       .eq("movement_type", "purchase").filter("source_data->>source_collection", "eq", "accessoryPurchases").order("id"),
     supabase.from("cv_supplier_invoices").select("source_data").order("id"),
     supabase.from("cv_supplier_invoice_lines").select("supplier_invoice_id,position,source_data").order("position"),
-    supabase.from("cv_supplier_payments").select("supplier_invoice_id,source_data"),
+    supabase.from("cv_supplier_payments").select("supplier_invoice_id,position,source_data").order("position"),
     supabase.from("cv_expenses").select("source_data").order("id"),
     supabase.from("cv_employees").select("source_data").order("id"),
     supabase.from("cv_payroll_weeks").select("source_data").order("id"),
-    supabase.from("cv_employee_attendance").select("payroll_week_id,attendance_date,source_data").order("attendance_date"),
-    supabase.from("cv_employee_advances").select("payroll_week_id,source_data"),
-    supabase.from("cv_employee_salary_payments").select("payroll_week_id,source_data"),
+    supabase.from("cv_employee_attendance").select("payroll_week_id,position,source_data").order("position"),
+    supabase.from("cv_employee_advances").select("payroll_week_id,position,source_data").order("position"),
+    supabase.from("cv_employee_salary_payments").select("payroll_week_id,position,source_data").order("position"),
     supabase.from("cv_customers").select("source_data").order("id"),
     supabase.from("cv_documents").select("id,source_kind,source_data")
       .in("source_kind", ["legacy_draft", "legacy_independent_invoice"]).order("id"),
