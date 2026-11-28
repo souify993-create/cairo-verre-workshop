@@ -64,19 +64,32 @@ export async function saveCloudWorkshop(
   return Number((data as { revision: number }).revision);
 }
 
+export async function loadRelationalCloudWorkshop(
+  supabase: SupabaseClient,
+): Promise<CloudWorkshopSnapshot | null> {
+  const { data, error } = await supabase.rpc("get_cv_relational_workshop_snapshot").maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const snapshot = data as { revision: number; payload: CloudWorkshopPayload };
+  return {
+    payload: normalizeCloudWorkshopPayload(snapshot.payload),
+    revision: Number(snapshot.revision),
+  };
+}
+
 export async function saveCloudWorkshopMerge(
   supabase: SupabaseClient,
   basePayload: CloudWorkshopPayload,
   payload: CloudWorkshopPayload,
 ): Promise<CloudWorkshopSnapshot> {
-  const { data, error } = await supabase.rpc("save_workshop_state_merge", {
+  const { data, error } = await supabase.rpc("save_cv_relational_payload_merge", {
     p_base_payload: basePayload,
     p_payload: payload,
   }).single();
   if (error) throw error;
   const saved = data as { revision: number; payload: CloudWorkshopPayload };
   return {
-    payload: saved.payload,
+    payload: normalizeCloudWorkshopPayload(saved.payload),
     revision: Number(saved.revision),
   };
 }
