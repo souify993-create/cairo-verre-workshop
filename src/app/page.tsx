@@ -23,6 +23,7 @@ import { AdminLogin } from "@/components/admin-login";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { ACCESSORY_CATALOG, GLASS_CATALOG, catalogKey } from "@/lib/catalog";
 import { loadCloudWorkshop, saveCloudWorkshop, saveCloudWorkshopMerge } from "@/lib/cloud-workshop";
+import { areWorkshopPayloadsEquivalent, loadRelationalWorkshopPayload } from "@/lib/relational-workshop";
 import type { CloudWorkshopPayload } from "@/lib/cloud-workshop";
 import { serializeWorkshopBackup } from "@/lib/backup";
 import { IndependentInvoicePanel } from "@/components/independent-invoice-panel";
@@ -125,6 +126,18 @@ export default function Home(){
    const supabase=createSupabaseBrowserClient();
    try{
     let snapshot=await loadCloudWorkshop(supabase);
+    if(snapshot){
+     try{
+      const relationalPayload=await loadRelationalWorkshopPayload(supabase);
+      if(areWorkshopPayloadsEquivalent(snapshot.payload,relationalPayload)){
+       snapshot={...snapshot,payload:relationalPayload};
+      }else{
+       console.warn("[Cairo Verre] Relational read differs from the legacy snapshot; keeping the legacy data source for this session.");
+      }
+     }catch(relationalError){
+      console.warn("[Cairo Verre] Relational read validation unavailable; keeping the legacy data source for this session.",relationalError);
+     }
+    }
     if(!snapshot){
      const localStore=readWorkshopStore();const numbered=normalizeOrderNumbers(readDrafts(),localStore.orders);const localPurchases=localStore.accessoryPurchases.map(item=>({...item,id:item.id||crypto.randomUUID()}));const localPayload={...localStore,accessoryPurchases:localPurchases,orders:numbered.orders,drafts:numbered.drafts};
      try{
