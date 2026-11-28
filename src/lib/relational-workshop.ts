@@ -126,8 +126,8 @@ export function buildRelationalWorkshopPayload(rows: RelationalWorkshopRows): Cl
   });
 }
 
-function sortById<T extends { id: string }>(items: T[]): T[] {
-  return [...items].sort((a, b) => a.id.localeCompare(b.id));
+function sortById<T extends { id?: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => String(a.id ?? "").localeCompare(String(b.id ?? "")));
 }
 
 function canonicalJson(value: unknown): string {
