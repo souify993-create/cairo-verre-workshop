@@ -7,7 +7,7 @@ Production application for Cairo Verre, built with Next.js, TypeScript and Cloud
 - Worker: https://glass-management.idhemzirah.workers.dev
 - GitHub repository: https://github.com/souify993-create/cairo-verre-workshop
 - Supabase project: `sppcvihdyhplndhoanyu` (region `eu-west-3`)
-- Shared state: `public.workshop_state`, protected by RLS and the server-managed `app_metadata.role = admin` and `app_metadata.application = cairo-verre` claims.
+- Source of truth: relational PostgreSQL tables (`cv_orders`, `cv_documents`, `cv_customers`, procurement, stock, expenses and payroll tables), accessed through admin-only relational RPCs. The former `public.workshop_state` JSONB row is retained as a read-isolated historical fallback and is not used by the live application.
 - Two approved administrator accounts are configured through the private allowlist.
 
 ## Workshop features
