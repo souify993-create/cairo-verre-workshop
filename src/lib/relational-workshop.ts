@@ -13,6 +13,23 @@ type DocumentSourceRow = { id?: string; source_kind: string; source_data: Draft 
 type AccessoryPurchaseRow = { id: string; accessory_id: string; label_snapshot: string; quantity: number; source_data: Record<string, unknown> };
 type ChildRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; document_id?: string; line_type?: string; line_kind?: string; position?: number; source_data: Record<string, unknown> };
 type PaymentRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; position?: number; source_data: Record<string, unknown> };
+type PageResponse<T> = { data: T[] | null; error: { message: string } | null };
+const RELATIONAL_PAGE_SIZE = 1000;
+
+/** Reads every row in stable, bounded pages; Supabase REST otherwise caps large result sets. */
+export async function fetchAllRows<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<PageResponse<T>>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += RELATIONAL_PAGE_SIZE) {
+    const { data, error } = await fetchPage(from, from + RELATIONAL_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < RELATIONAL_PAGE_SIZE) return rows;
+  }
+}
+
 
 export type RelationalWorkshopRows = {
   orders: SourceRow<StoredOrder>[];
