@@ -145,3 +145,25 @@ test("customer remission covers the waived balance but appears as a cash outflow
   assert.equal(result.cashMovements.find(m => m.kind === "Remise")?.direction, "Sortie");
   assert.equal(result.cashMovements.find(m => m.kind === "Remise")?.amount, 120);
 });
+
+test("delivery is never blocked by zero accessory stock and the shortage remains visible", () => {
+  const draft = {
+    id: "zero-stock-delivery",
+    number: "CV-ZERO-1",
+    customer: "Client sans stock",
+    createdAt: "2026-11-28T10:00:00.000Z",
+    glass: [],
+    services: [],
+    accessories: [{ label: "Poignée", quantity: 3, unitPrice: 25 }],
+    total: 75,
+  };
+  const delivered = markOrderDelivered(orderFromDraft(draft), "Client sans stock");
+  const result = deriveLedger([delivered], []);
+
+  assert.equal(delivered.status, "delivered");
+  assert.equal(result.stock.length, 1);
+  assert.equal(result.stock[0]?.purchased, 0);
+  assert.equal(result.stock[0]?.consumed, 3);
+  assert.equal(result.stock[0]?.available, -3);
+  assert.match(result.warnings[0] ?? "", /Stock insuffisant/);
+});
