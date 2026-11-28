@@ -56,8 +56,8 @@ test("relational projection rebuilds collections and nested records from child r
   assert.equal(payload.orders[0]?.lines.accessories[0]?.label, "Poignée vendue");
   assert.equal(payload.orders[0]?.accessories[0]?.quantity, 2);
   assert.deepEqual(payload.orders[0]?.payments.map((payment) => payment.id), ["pay-1", "pay-2"]);
-  assert.equal(payload.orders[0]?.refunds[0]?.id, "refund-1");
-  assert.equal(payload.orders[0]?.avoirs[0]?.id, "avoir-1");
+  assert.equal(payload.orders[0]?.refunds?.[0]?.id, "refund-1");
+  assert.equal(payload.orders[0]?.avoirs?.[0]?.id, "avoir-1");
   assert.equal(payload.accessoryPurchases.length, 1);
   assert.equal("source_collection" in payload.accessoryPurchases[0]!, false);
   assert.equal(payload.supplierInvoices[0]?.lines[0]?.label, "Verre achat");
