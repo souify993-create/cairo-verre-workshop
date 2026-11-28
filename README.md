@@ -7,7 +7,7 @@ Production application for Cairo Verre, built with Next.js, TypeScript and Cloud
 - Worker: https://glass-management.idhemzirah.workers.dev
 - GitHub repository: https://github.com/souify993-create/cairo-verre-workshop
 - Supabase project: `sppcvihdyhplndhoanyu` (region `eu-west-3`)
-- Source of truth: relational PostgreSQL tables (`cv_orders`, `cv_documents`, `cv_customers`, procurement, stock, expenses and payroll tables), accessed through admin-only relational RPCs. The former `public.workshop_state` JSONB row is retained as a read-isolated historical fallback and is not used by the live application.
+- Source of truth: relational PostgreSQL tables (`cv_orders`, `cv_documents`, `cv_customers`, procurement, stock, expenses and payroll tables), accessed through admin-only relational RPCs. The former `public.workshop_state` JSONB row is retired: browser access and legacy write RPCs are revoked, synchronization triggers are removed, and a protected snapshot is retained for rollback/reference.
 - Two approved administrator accounts are configured through the private allowlist.
 
 ## Workshop features
