@@ -22,7 +22,7 @@ import { PersonnelPanel } from "@/components/personnel-panel";
 import { AdminLogin } from "@/components/admin-login";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { ACCESSORY_CATALOG, GLASS_CATALOG, catalogKey } from "@/lib/catalog";
-import { loadCloudWorkshop, saveCloudWorkshop, saveCloudWorkshopMerge } from "@/lib/cloud-workshop";
+import { loadCloudWorkshop, loadRelationalCloudWorkshop, saveCloudWorkshop, saveCloudWorkshopMerge } from "@/lib/cloud-workshop";
 import { areWorkshopPayloadsEquivalent, loadRelationalWorkshopPayload } from "@/lib/relational-workshop";
 import type { CloudWorkshopPayload } from "@/lib/cloud-workshop";
 import { serializeWorkshopBackup } from "@/lib/backup";
@@ -125,18 +125,18 @@ export default function Home(){
   const initialize=async()=>{
    const supabase=createSupabaseBrowserClient();
    try{
-    let snapshot=await loadCloudWorkshop(supabase);
+    let snapshot=await loadRelationalCloudWorkshop(supabase);
     if(snapshot){
-     try{
-      const relationalPayload=await loadRelationalWorkshopPayload(supabase);
-      if(areWorkshopPayloadsEquivalent(snapshot.payload,relationalPayload)){
-       snapshot={...snapshot,payload:relationalPayload};
-      }else{
-       console.warn("[Cairo Verre] Relational read differs from the legacy snapshot; keeping the legacy data source for this session.");
-      }
-     }catch(relationalError){
-      console.warn("[Cairo Verre] Relational read validation unavailable; keeping the legacy data source for this session.",relationalError);
+     const relationalPayload=await loadRelationalWorkshopPayload(supabase);
+     if(!areWorkshopPayloadsEquivalent(snapshot.payload,relationalPayload)){
+      throw new Error("La reconstruction relationnelle ne correspond pas au snapshot sécurisé. Chargement interrompu pour protéger les données.");
      }
+     const legacySnapshot=await loadCloudWorkshop(supabase);
+     if(legacySnapshot&&!areWorkshopPayloadsEquivalent(legacySnapshot.payload,relationalPayload)){
+      console.info("[Cairo Verre] Le snapshot historique JSONB diffère ; les tables relationnelles sont désormais la source de lecture.");
+     }
+    }else{
+     snapshot=await loadCloudWorkshop(supabase);
     }
     if(!snapshot){
      const localStore=readWorkshopStore();const numbered=normalizeOrderNumbers(readDrafts(),localStore.orders);const localPurchases=localStore.accessoryPurchases.map(item=>({...item,id:item.id||crypto.randomUUID()}));const localPayload={...localStore,accessoryPurchases:localPurchases,orders:numbered.orders,drafts:numbered.drafts};
@@ -211,7 +211,7 @@ export default function Home(){
    const message=error instanceof Error?error.message:"Erreur de synchronisation.";
    if(message.includes("RECORD_CONFLICT")||message.includes("40001")){
     try{
-     const latest=await loadCloudWorkshop(createSupabaseBrowserClient());
+     const latest=await loadRelationalCloudWorkshop(createSupabaseBrowserClient());
      if(latest){
       cloudRevision.current=latest.revision;
       const latestWorkshop=decodeWorkshopStore(JSON.stringify(latest.payload));
