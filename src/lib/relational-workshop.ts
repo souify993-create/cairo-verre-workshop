@@ -112,27 +112,40 @@ export function buildRelationalWorkshopPayload(rows: RelationalWorkshopRows): Cl
 /** Read-only relational loader. The live app remains on workshop_state until parity is proven. */
 export async function loadRelationalWorkshopPayload(supabase: SupabaseClient): Promise<CloudWorkshopPayload> {
   const results = await Promise.all([
-    supabase.from("cv_orders").select("source_data").order("id"),
-    supabase.from("cv_order_lines").select("order_id,line_type,position,source_data").order("position"),
-    supabase.from("cv_order_accessories").select("order_id,position,source_data").order("position"),
-    supabase.from("cv_order_payments").select("order_id,position,source_data").order("position"),
-    supabase.from("cv_order_refunds").select("order_id,position,source_data").order("position"),
-    supabase.from("cv_order_avoirs").select("order_id,position,source_data").order("position"),
-    supabase.from("cv_accessory_stock_movements").select("id,accessory_id,label_snapshot,quantity,source_data")
-      .eq("movement_type", "purchase").filter("source_data->>source_collection", "eq", "accessoryPurchases").order("id"),
-    supabase.from("cv_supplier_invoices").select("source_data").order("id"),
-    supabase.from("cv_supplier_invoice_lines").select("supplier_invoice_id,position,source_data").order("position"),
-    supabase.from("cv_supplier_payments").select("supplier_invoice_id,position,source_data").order("position"),
-    supabase.from("cv_expenses").select("source_data").order("id"),
-    supabase.from("cv_employees").select("source_data").order("id"),
-    supabase.from("cv_payroll_weeks").select("source_data").order("id"),
-    supabase.from("cv_employee_attendance").select("payroll_week_id,position,source_data").order("position"),
-    supabase.from("cv_employee_advances").select("payroll_week_id,position,source_data").order("position"),
-    supabase.from("cv_employee_salary_payments").select("payroll_week_id,position,source_data").order("position"),
-    supabase.from("cv_customers").select("source_data").order("id"),
-    supabase.from("cv_documents").select("id,source_kind,source_data")
-      .in("source_kind", ["legacy_draft", "legacy_independent_invoice"]).order("id"),
-    supabase.from("cv_document_lines").select("document_id,line_kind,position,source_data").order("position"),
+    fetchAllRows<SourceRow<StoredOrder>>((from, to) => supabase.from("cv_orders").select("source_data").order("id").range(from, to)),
+    fetchAllRows<ChildRow>((from, to) => supabase.from("cv_order_lines").select("order_id,line_type,position,source_data")
+      .order("order_id").order("line_type").order("position").range(from, to)),
+    fetchAllRows<ChildRow>((from, to) => supabase.from("cv_order_accessories").select("order_id,position,source_data")
+      .order("order_id").order("position").range(from, to)),
+    fetchAllRows<PaymentRow>((from, to) => supabase.from("cv_order_payments").select("order_id,position,source_data")
+      .order("order_id").order("position").range(from, to)),
+    fetchAllRows<PaymentRow>((from, to) => supabase.from("cv_order_refunds").select("order_id,position,source_data")
+      .order("order_id").order("position").range(from, to)),
+    fetchAllRows<PaymentRow>((from, to) => supabase.from("cv_order_avoirs").select("order_id,position,source_data")
+      .order("order_id").order("position").range(from, to)),
+    fetchAllRows<AccessoryPurchaseRow>((from, to) => supabase.from("cv_accessory_stock_movements")
+      .select("id,accessory_id,label_snapshot,quantity,source_data")
+      .eq("movement_type", "purchase").filter("source_data->>source_collection", "eq", "accessoryPurchases")
+      .order("id").range(from, to)),
+    fetchAllRows<SourceRow<SupplierInvoice>>((from, to) => supabase.from("cv_supplier_invoices").select("source_data").order("id").range(from, to)),
+    fetchAllRows<ChildRow>((from, to) => supabase.from("cv_supplier_invoice_lines").select("supplier_invoice_id,position,source_data")
+      .order("supplier_invoice_id").order("position").range(from, to)),
+    fetchAllRows<PaymentRow>((from, to) => supabase.from("cv_supplier_payments").select("supplier_invoice_id,position,source_data")
+      .order("supplier_invoice_id").order("position").range(from, to)),
+    fetchAllRows<SourceRow<ExpenseRecord>>((from, to) => supabase.from("cv_expenses").select("source_data").order("id").range(from, to)),
+    fetchAllRows<SourceRow<Employee>>((from, to) => supabase.from("cv_employees").select("source_data").order("id").range(from, to)),
+    fetchAllRows<SourceRow<PayrollWeek>>((from, to) => supabase.from("cv_payroll_weeks").select("source_data").order("id").range(from, to)),
+    fetchAllRows<ChildRow>((from, to) => supabase.from("cv_employee_attendance").select("payroll_week_id,position,source_data")
+      .order("payroll_week_id").order("position").range(from, to)),
+    fetchAllRows<PaymentRow>((from, to) => supabase.from("cv_employee_advances").select("payroll_week_id,position,source_data")
+      .order("payroll_week_id").order("position").range(from, to)),
+    fetchAllRows<PaymentRow>((from, to) => supabase.from("cv_employee_salary_payments").select("payroll_week_id,position,source_data")
+      .order("payroll_week_id").order("position").range(from, to)),
+    fetchAllRows<SourceRow<CustomerRecord>>((from, to) => supabase.from("cv_customers").select("source_data").order("id").range(from, to)),
+    fetchAllRows<DocumentSourceRow>((from, to) => supabase.from("cv_documents").select("id,source_kind,source_data")
+      .in("source_kind", ["legacy_draft", "legacy_independent_invoice"]).order("id").range(from, to)),
+    fetchAllRows<ChildRow>((from, to) => supabase.from("cv_document_lines").select("document_id,line_kind,position,source_data")
+      .order("document_id").order("position").range(from, to)),
   ] as const);
   const error = results.find((result) => result.error)?.error;
   if (error) throw error;
