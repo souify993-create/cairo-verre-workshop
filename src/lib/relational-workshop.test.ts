@@ -46,21 +46,21 @@ test("relational projection rebuilds collections and nested records from child r
 
   const payload = buildRelationalWorkshopPayload(rows);
   assert.equal(payload.orders.length, 1);
-  assert.equal(payload.orders[0].lines.glass[0].label, "Verre clair");
-  assert.equal(payload.orders[0].lines.services[0].name, "Biseau");
-  assert.equal(payload.orders[0].lines.accessories[0].label, "Poignée vendue");
-  assert.equal(payload.orders[0].accessories[0].quantity, 2);
-  assert.equal(payload.orders[0].payments[0].id, "pay-1");
+  assert.equal(payload.orders[0]?.lines.glass[0]?.label, "Verre clair");
+  assert.equal(payload.orders[0]?.lines.services[0]?.name, "Biseau");
+  assert.equal(payload.orders[0]?.lines.accessories[0]?.label, "Poignée vendue");
+  assert.equal(payload.orders[0]?.accessories[0]?.quantity, 2);
+  assert.equal(payload.orders[0]?.payments[0]?.id, "pay-1");
   assert.equal(payload.accessoryPurchases.length, 1);
-  assert.equal("source_collection" in payload.accessoryPurchases[0], false);
-  assert.equal(payload.supplierInvoices[0].lines[0].label, "Verre achat");
-  assert.equal(payload.supplierInvoices[0].payments[0].id, "sp-1");
-  assert.equal(payload.payrollWeeks[0].attendance[0].hours, 8);
-  assert.equal(payload.payrollWeeks[0].advances[0].id, "advance-1");
-  assert.equal(payload.payrollWeeks[0].salaryPayments[0].id, "salary-1");
+  assert.equal("source_collection" in payload.accessoryPurchases[0]!, false);
+  assert.equal(payload.supplierInvoices[0]?.lines[0]?.label, "Verre achat");
+  assert.equal(payload.supplierInvoices[0]?.payments[0]?.id, "sp-1");
+  assert.equal(payload.payrollWeeks[0]?.attendance[0]?.hours, 8);
+  assert.equal(payload.payrollWeeks[0]?.advances[0]?.id, "advance-1");
+  assert.equal(payload.payrollWeeks[0]?.salaryPayments[0]?.id, "salary-1");
   assert.equal(payload.customers?.length, 1);
-  assert.equal(payload.drafts[0].glass[0].label, "Verre devis");
-  assert.equal(payload.independentInvoices?.[0].lines[0].label, "Article facture");
+  assert.equal(payload.drafts[0]?.glass[0]?.label, "Verre devis");
+  assert.equal(payload.independentInvoices?.[0]?.lines[0]?.label, "Article facture");
 });
 
 test("relational compatibility projection sorts date-based collections deterministically", () => {
