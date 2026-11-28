@@ -164,7 +164,7 @@ export function areWorkshopPayloadsEquivalent(
   return canonicalJson(sortCollections(legacy)) === canonicalJson(sortCollections(relational));
 }
 
-/** Read-only relational loader. The live app remains on workshop_state until parity is proven. */
+/** Read-only relational loader used to cross-check the authenticated relational snapshot before editing. */
 export async function loadRelationalWorkshopPayload(supabase: SupabaseClient): Promise<CloudWorkshopPayload> {
   const results = await Promise.all([
     fetchAllRows<SourceRow<StoredOrder>>((from, to) => supabase.from("cv_orders").select("source_data").order("id").range(from, to)),
