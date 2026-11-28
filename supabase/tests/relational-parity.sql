@@ -317,5 +317,55 @@ begin
        or r.group_id is distinct from nullif(r.source_data->>'groupId','')
   ) then raise exception 'document line typed source fields mismatch'; end if;
 
+  -- Array positions must match the exact legacy order for nested records.
+  if exists (
+    select 1 from public.cv_orders o
+    cross join lateral jsonb_array_elements(coalesce(o.source_data->'payments','[]'::jsonb)) with ordinality x(value, ordinality)
+    left join public.cv_order_payments r on r.order_id=o.id and r.source_data=x.value
+    where r.id is null or r.position<>x.ordinality
+  ) then raise exception 'order payment array position mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_orders o
+    cross join lateral jsonb_array_elements(coalesce(o.source_data->'refunds','[]'::jsonb)) with ordinality x(value, ordinality)
+    left join public.cv_order_refunds r on r.order_id=o.id and r.source_data=x.value
+    where r.id is null or r.position<>x.ordinality
+  ) then raise exception 'order refund array position mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_orders o
+    cross join lateral jsonb_array_elements(coalesce(o.source_data->'avoirs','[]'::jsonb)) with ordinality x(value, ordinality)
+    left join public.cv_order_avoirs r on r.order_id=o.id and r.source_data=x.value
+    where r.id is null or r.position<>x.ordinality
+  ) then raise exception 'order avoir array position mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_supplier_invoices i
+    cross join lateral jsonb_array_elements(coalesce(i.source_data->'payments','[]'::jsonb)) with ordinality x(value, ordinality)
+    left join public.cv_supplier_payments r on r.supplier_invoice_id=i.id and r.source_data=x.value
+    where r.id is null or r.position<>x.ordinality
+  ) then raise exception 'supplier payment array position mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_payroll_weeks w
+    cross join lateral jsonb_array_elements(coalesce(w.source_data->'attendance','[]'::jsonb)) with ordinality x(value, ordinality)
+    left join public.cv_employee_attendance r on r.payroll_week_id=w.id and r.source_data=x.value
+    where r.id is null or r.position<>x.ordinality
+  ) then raise exception 'attendance array position mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_payroll_weeks w
+    cross join lateral jsonb_array_elements(coalesce(w.source_data->'advances','[]'::jsonb)) with ordinality x(value, ordinality)
+    left join public.cv_employee_advances r on r.payroll_week_id=w.id and r.source_data=x.value
+    where r.id is null or r.position<>x.ordinality
+  ) then raise exception 'advance array position mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_payroll_weeks w
+    cross join lateral jsonb_array_elements(coalesce(w.source_data->'salaryPayments','[]'::jsonb)) with ordinality x(value, ordinality)
+    left join public.cv_employee_salary_payments r on r.payroll_week_id=w.id and r.source_data=x.value
+    where r.id is null or r.position<>x.ordinality
+  ) then raise exception 'salary payment array position mismatch'; end if;
+
   raise notice 'RELATIONAL PARITY PASSED: row counts and exact source snapshots match.';
 end $$;
