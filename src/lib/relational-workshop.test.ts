@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRelationalWorkshopPayload, fetchAllRows, type RelationalWorkshopRows } from "./relational-workshop";
+import { areWorkshopPayloadsEquivalent, buildRelationalWorkshopPayload, fetchAllRows, type RelationalWorkshopRows } from "./relational-workshop";
 
 const emptyChildren = {
   orderLines: [], orderAccessories: [], orderPayments: [], orderRefunds: [], orderAvoirs: [],
@@ -68,6 +68,11 @@ test("relational projection rebuilds collections and nested records from child r
   assert.equal(payload.customers?.length, 1);
   assert.equal(payload.drafts[0]?.glass[0]?.label, "Verre devis");
   assert.equal(payload.independentInvoices?.[0]?.lines[0]?.label, "Article facture");
+  assert.equal(areWorkshopPayloadsEquivalent(payload, { ...payload, orders: [...payload.orders].reverse() }), true);
+  assert.equal(areWorkshopPayloadsEquivalent(payload, {
+    ...payload,
+    orders: [{ ...payload.orders[0]!, payments: [...payload.orders[0]!.payments].reverse() }],
+  }), false);
 });
 
 test("relational compatibility projection sorts date-based collections deterministically", () => {
