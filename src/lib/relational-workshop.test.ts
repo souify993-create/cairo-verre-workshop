@@ -19,19 +19,24 @@ test("relational projection rebuilds collections and nested records from child r
       { order_id: "order-1", line_type: "accessory", position: 3, source_data: { label: "Poignée vendue" } },
     ],
     orderAccessories: [{ order_id: "order-1", position: 1, source_data: { accessoryId: "handle", label: "Poignée stock", quantity: 2 } }],
-    orderPayments: [{ order_id: "order-1", source_data: { id: "pay-1", amount: 50, method: "Espèces" } }],
+    orderPayments: [
+      { order_id: "order-1", position: 2, source_data: { id: "pay-2", amount: 20, method: "Virement" } },
+      { order_id: "order-1", position: 1, source_data: { id: "pay-1", amount: 30, method: "Espèces" } },
+    ],
+    orderRefunds: [{ order_id: "order-1", position: 1, source_data: { id: "refund-1", amount: 5 } }],
+    orderAvoirs: [{ order_id: "order-1", position: 1, source_data: { id: "avoir-1", amount: 10 } }],
     accessoryPurchases: [{ id: "purchase-1", accessory_id: "handle", label_snapshot: "Poignée", quantity: 4,
       source_data: { id: "purchase-1", accessoryId: "handle", label: "Poignée", quantity: 4, source_collection: "accessoryPurchases" } }],
     supplierInvoices: [{ source_data: { id: "supplier-1", supplier: "Supplier", invoiceNumber: "F-1", date: "2026-11-20", category: "glass",
       lines: [], payments: [], totalHT: 10, totalTVA: 2, totalTTC: 12, paidAmount: 0, paymentMethod: "Non réglé" } }],
     supplierInvoiceLines: [{ supplier_invoice_id: "supplier-1", position: 0, source_data: { label: "Verre achat", kind: "glass" } }],
-    supplierPayments: [{ supplier_invoice_id: "supplier-1", source_data: { id: "sp-1", amount: 0, method: "Virement" } }],
+    supplierPayments: [{ supplier_invoice_id: "supplier-1", position: 1, source_data: { id: "sp-1", amount: 0, method: "Virement" } }],
     expenses: [{ source_data: { id: "expense-1", name: "Rent", category: "Loyer", amount: 100, frequency: "Mois", paymentMethod: "Espèces", startDate: "2026-11-01" } }],
     employees: [{ source_data: { id: "employee-1", name: "Ali", weeklySalary: 1000, active: true } }],
     payrollWeeks: [{ source_data: { id: "week-1", employeeId: "employee-1", weekStart: "2026-11-16", attendance: [], advances: [], salaryPayments: [] } }],
-    attendance: [{ payroll_week_id: "week-1", source_data: { date: "2026-11-16", hours: 8 } }],
-    advances: [{ payroll_week_id: "week-1", source_data: { id: "advance-1", amount: 100 } }],
-    salaryPayments: [{ payroll_week_id: "week-1", source_data: { id: "salary-1", amount: 900 } }],
+    attendance: [{ payroll_week_id: "week-1", position: 1, source_data: { date: "2026-11-16", hours: 8 } }],
+    advances: [{ payroll_week_id: "week-1", position: 1, source_data: { id: "advance-1", amount: 100 } }],
+    salaryPayments: [{ payroll_week_id: "week-1", position: 1, source_data: { id: "salary-1", amount: 900 } }],
     customers: [{ source_data: { id: "customer-1", name: "Client A", phone: "0600000000" } }],
     documents: [
       { id: "draft-1", source_kind: "legacy_draft", source_data: { id: "draft-1", number: "#C2", customer: "Client B", createdAt: "2026-11-21", glass: [], services: [], accessories: [], total: 0 } },
@@ -50,7 +55,9 @@ test("relational projection rebuilds collections and nested records from child r
   assert.equal(payload.orders[0]?.lines.services[0]?.name, "Biseau");
   assert.equal(payload.orders[0]?.lines.accessories[0]?.label, "Poignée vendue");
   assert.equal(payload.orders[0]?.accessories[0]?.quantity, 2);
-  assert.equal(payload.orders[0]?.payments[0]?.id, "pay-1");
+  assert.deepEqual(payload.orders[0]?.payments.map((payment) => payment.id), ["pay-1", "pay-2"]);
+  assert.equal(payload.orders[0]?.refunds[0]?.id, "refund-1");
+  assert.equal(payload.orders[0]?.avoirs[0]?.id, "avoir-1");
   assert.equal(payload.accessoryPurchases.length, 1);
   assert.equal("source_collection" in payload.accessoryPurchases[0]!, false);
   assert.equal(payload.supplierInvoices[0]?.lines[0]?.label, "Verre achat");
