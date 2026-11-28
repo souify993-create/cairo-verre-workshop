@@ -22,7 +22,7 @@ import { PersonnelPanel } from "@/components/personnel-panel";
 import { AdminLogin } from "@/components/admin-login";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import { ACCESSORY_CATALOG, GLASS_CATALOG, catalogKey } from "@/lib/catalog";
-import { loadCloudWorkshop, loadRelationalCloudWorkshop, saveCloudWorkshop, saveCloudWorkshopMerge } from "@/lib/cloud-workshop";
+import { loadRelationalCloudWorkshop, saveCloudWorkshopMerge } from "@/lib/cloud-workshop";
 import { areWorkshopPayloadsEquivalent, loadRelationalWorkshopPayload } from "@/lib/relational-workshop";
 import type { CloudWorkshopPayload } from "@/lib/cloud-workshop";
 import { serializeWorkshopBackup } from "@/lib/backup";
@@ -125,36 +125,13 @@ export default function Home(){
   const initialize=async()=>{
    const supabase=createSupabaseBrowserClient();
    try{
-    let snapshot=await loadRelationalCloudWorkshop(supabase);
-    if(snapshot){
-     const relationalPayload=await loadRelationalWorkshopPayload(supabase);
-     if(!areWorkshopPayloadsEquivalent(snapshot.payload,relationalPayload)){
-      throw new Error("La reconstruction relationnelle ne correspond pas au snapshot sécurisé. Chargement interrompu pour protéger les données.");
-     }
-     const legacySnapshot=await loadCloudWorkshop(supabase);
-     if(legacySnapshot&&!areWorkshopPayloadsEquivalent(legacySnapshot.payload,relationalPayload)){
-      console.info("[Cairo Verre] Le snapshot historique JSONB diffère ; les tables relationnelles sont désormais la source de lecture.");
-     }
-    }else{
-     snapshot=await loadCloudWorkshop(supabase);
-    }
+    const snapshot=await loadRelationalCloudWorkshop(supabase);
     if(!snapshot){
-     const localStore=readWorkshopStore();const numbered=normalizeOrderNumbers(readDrafts(),localStore.orders);const localPurchases=localStore.accessoryPurchases.map(item=>({...item,id:item.id||crypto.randomUUID()}));const localPayload={...localStore,accessoryPurchases:localPurchases,orders:numbered.orders,drafts:numbered.drafts};
-     try{
-      const revision=await saveCloudWorkshop(supabase,localPayload,0);
-      if(!active)return;
-      cloudRevision.current=revision;
-      cloudBase.current=localPayload;
-      setWorkshop({...localPayload,version:1});
-      setDrafts(localPayload.drafts);
-      setCloudReady(true);
-      writeWorkshopStore(localPayload);
-      writeDrafts(localPayload.drafts);
-      return;
-     }catch(firstError){
-      snapshot=await loadCloudWorkshop(supabase);
-      if(!snapshot)throw firstError;
-     }
+     throw new Error("Les données relationnelles ne sont pas disponibles. Aucun retour automatique à l’ancien stockage n’est autorisé ; contactez l’administrateur avant toute intervention.");
+    }
+    const relationalPayload=await loadRelationalWorkshopPayload(supabase);
+    if(!areWorkshopPayloadsEquivalent(snapshot.payload,relationalPayload)){
+     throw new Error("La reconstruction relationnelle ne correspond pas au snapshot sécurisé. Chargement interrompu pour protéger les données.");
     }
     if(!active)return;
     const payload=snapshot.payload;
