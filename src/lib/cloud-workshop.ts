@@ -35,35 +35,6 @@ export function emptyCloudWorkshopPayload(): CloudWorkshopPayload {
   };
 }
 
-export async function loadCloudWorkshop(
-  supabase: SupabaseClient,
-): Promise<CloudWorkshopSnapshot | null> {
-  const { data, error } = await supabase
-    .from("workshop_state")
-    .select("payload, revision")
-    .eq("id", 1)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) return null;
-  return {
-    payload: normalizeCloudWorkshopPayload(data.payload as Partial<CloudWorkshopPayload>),
-    revision: Number(data.revision),
-  };
-}
-
-export async function saveCloudWorkshop(
-  supabase: SupabaseClient,
-  payload: CloudWorkshopPayload,
-  expectedRevision: number,
-): Promise<number> {
-  const { data, error } = await supabase.rpc("save_workshop_state", {
-    p_payload: payload,
-    p_expected_revision: expectedRevision,
-  }).single();
-  if (error) throw error;
-  return Number((data as { revision: number }).revision);
-}
-
 export async function loadRelationalCloudWorkshop(
   supabase: SupabaseClient,
 ): Promise<CloudWorkshopSnapshot | null> {
