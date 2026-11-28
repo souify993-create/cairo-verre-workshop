@@ -182,5 +182,140 @@ begin
     or exists (select 1 from public.cv_employee_salary_payments where source_data is null)
   then raise exception 'one or more child rows are missing source_data snapshots'; end if;
 
+
+  -- Child records must match the exact source objects, not merely their counts.
+  if exists (
+    select 1 from public.cv_order_lines r
+    where not exists (
+      select 1 from public.cv_orders o,
+      lateral jsonb_array_elements(coalesce(o.source_data#>'{lines,glass}','[]'::jsonb)) x(value)
+      where o.id=r.order_id and r.line_type='glass' and x.value=r.source_data
+    )
+    and not exists (
+      select 1 from public.cv_orders o,
+      lateral jsonb_array_elements(coalesce(o.source_data#>'{lines,services}','[]'::jsonb)) x(value)
+      where o.id=r.order_id and r.line_type='service' and x.value=r.source_data
+    )
+    and not exists (
+      select 1 from public.cv_orders o,
+      lateral jsonb_array_elements(coalesce(o.source_data#>'{lines,accessories}','[]'::jsonb)) x(value)
+      where o.id=r.order_id and r.line_type='accessory' and x.value=r.source_data
+    )
+  ) then raise exception 'order line source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_order_accessories r
+    where not exists (
+      select 1 from public.cv_orders o,
+      lateral jsonb_array_elements(coalesce(o.source_data->'accessories','[]'::jsonb)) x(value)
+      where o.id=r.order_id and x.value=r.source_data
+    )
+  ) then raise exception 'order stock accessory source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_order_payments r
+    where not exists (
+      select 1 from public.cv_orders o,
+      lateral jsonb_array_elements(coalesce(o.source_data->'payments','[]'::jsonb)) x(value)
+      where o.id=r.order_id and x.value=r.source_data
+    )
+  ) then raise exception 'order payment source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_order_refunds r
+    where not exists (
+      select 1 from public.cv_orders o,
+      lateral jsonb_array_elements(coalesce(o.source_data->'refunds','[]'::jsonb)) x(value)
+      where o.id=r.order_id and x.value=r.source_data
+    )
+  ) then raise exception 'order refund source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_order_avoirs r
+    where not exists (
+      select 1 from public.cv_orders o,
+      lateral jsonb_array_elements(coalesce(o.source_data->'avoirs','[]'::jsonb)) x(value)
+      where o.id=r.order_id and x.value=r.source_data
+    )
+  ) then raise exception 'order avoir source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_supplier_invoice_lines r
+    where not exists (
+      select 1 from public.cv_supplier_invoices i,
+      lateral jsonb_array_elements(coalesce(i.source_data->'lines','[]'::jsonb)) x(value)
+      where i.id=r.supplier_invoice_id and x.value=r.source_data
+    )
+  ) then raise exception 'supplier invoice line source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_supplier_payments r
+    where not exists (
+      select 1 from public.cv_supplier_invoices i,
+      lateral jsonb_array_elements(coalesce(i.source_data->'payments','[]'::jsonb)) x(value)
+      where i.id=r.supplier_invoice_id and x.value=r.source_data
+    )
+  ) then raise exception 'supplier payment source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_employee_attendance r
+    where not exists (
+      select 1 from public.cv_payroll_weeks w,
+      lateral jsonb_array_elements(coalesce(w.source_data->'attendance','[]'::jsonb)) x(value)
+      where w.id=r.payroll_week_id and x.value=r.source_data
+    )
+  ) then raise exception 'employee attendance source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_employee_advances r
+    where not exists (
+      select 1 from public.cv_payroll_weeks w,
+      lateral jsonb_array_elements(coalesce(w.source_data->'advances','[]'::jsonb)) x(value)
+      where w.id=r.payroll_week_id and x.value=r.source_data
+    )
+  ) then raise exception 'employee advance source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_employee_salary_payments r
+    where not exists (
+      select 1 from public.cv_payroll_weeks w,
+      lateral jsonb_array_elements(coalesce(w.source_data->'salaryPayments','[]'::jsonb)) x(value)
+      where w.id=r.payroll_week_id and x.value=r.source_data
+    )
+  ) then raise exception 'employee salary payment source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_document_lines r
+    where not (
+      (exists (
+        select 1 from public.cv_documents d,
+        lateral jsonb_array_elements(coalesce(d.source_data->'glass','[]'::jsonb)) x(value)
+        where d.id=r.document_id and d.source_kind='legacy_draft' and x.value=r.source_data
+      ))
+      or (exists (
+        select 1 from public.cv_documents d,
+        lateral jsonb_array_elements(coalesce(d.source_data->'services','[]'::jsonb)) x(value)
+        where d.id=r.document_id and d.source_kind='legacy_draft' and x.value=r.source_data
+      ))
+      or (exists (
+        select 1 from public.cv_documents d,
+        lateral jsonb_array_elements(coalesce(d.source_data->'accessories','[]'::jsonb)) x(value)
+        where d.id=r.document_id and d.source_kind='legacy_draft' and x.value=r.source_data
+      ))
+      or (exists (
+        select 1 from public.cv_documents d,
+        lateral jsonb_array_elements(coalesce(d.source_data->'lines','[]'::jsonb)) x(value)
+        where d.id=r.document_id and d.source_kind='legacy_independent_invoice' and x.value=r.source_data
+      ))
+    )
+  ) then raise exception 'document line source object mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_document_lines r
+    where r.source_line_id is distinct from nullif(r.source_data->>'id','')
+       or r.weight is distinct from nullif(r.source_data->>'weight','')::numeric
+       or r.group_id is distinct from nullif(r.source_data->>'groupId','')
+  ) then raise exception 'document line typed source fields mismatch'; end if;
+
   raise notice 'RELATIONAL PARITY PASSED: row counts and exact source snapshots match.';
 end $$;
