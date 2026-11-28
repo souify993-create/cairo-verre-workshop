@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRelationalWorkshopPayload, type RelationalWorkshopRows } from "./relational-workshop";
+import { buildRelationalWorkshopPayload, fetchAllRows, type RelationalWorkshopRows } from "./relational-workshop";
 
 const emptyChildren = {
   orderLines: [], orderAccessories: [], orderPayments: [], orderRefunds: [], orderAvoirs: [],
@@ -81,4 +81,15 @@ test("relational compatibility projection sorts date-based collections determini
   } as unknown as RelationalWorkshopRows;
   const payload = buildRelationalWorkshopPayload(rows);
   assert.deepEqual(payload.orders.map(order => order.id), ["earlier", "later"]);
+});
+
+test("relational row loader paginates beyond the Supabase default row limit", async () => {
+  const requested: Array<[number, number]> = [];
+  const rows = await fetchAllRows<number>(async (from, to) => {
+    requested.push([from, to]);
+    if (from === 0) return { data: Array.from({ length: 1000 }, (_, index) => index), error: null };
+    return { data: [1000], error: null };
+  });
+  assert.equal(rows.length, 1001);
+  assert.deepEqual(requested, [[0, 999], [1000, 1999]]);
 });
