@@ -11,7 +11,7 @@ import type { Draft } from "@/lib/storage";
 type SourceRow<T> = { source_data: T };
 type DocumentSourceRow = { id?: string; source_kind: string; source_data: Draft | IndependentInvoiceRecord };
 type AccessoryPurchaseRow = { id: string; accessory_id: string; label_snapshot: string; quantity: number; source_data: Record<string, unknown> };
-type ChildRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; document_id?: string; line_type?: string; position?: number; source_data: Record<string, unknown> };
+type ChildRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; document_id?: string; line_type?: string; line_kind?: string; position?: number; source_data: Record<string, unknown> };
 type PaymentRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; source_data: Record<string, unknown> };
 
 export type RelationalWorkshopRows = {
@@ -84,13 +84,13 @@ export function buildRelationalWorkshopPayload(rows: RelationalWorkshopRows): Cl
     const lines = children(rows.documentLines, "document_id", id);
     if (row.source_kind === "legacy_draft") {
       const draft = row.source_data as Draft;
-      return { ...draft,
-        glass: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_type === "glass")),
-        services: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_type === "service")),
-        accessories: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_type === "accessory")),
-      } as DocumentSourceRow;
+      return { source_kind: row.source_kind, source_data: { ...draft,
+        glass: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_kind === "glass")),
+        services: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_kind === "service")),
+        accessories: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_kind === "accessory")),
+      } as Draft } as DocumentSourceRow;
     }
-    return { ...row, source_data: { ...(row.source_data as IndependentInvoiceRecord), lines } } as DocumentSourceRow;
+    return { source_kind: row.source_kind, source_data: { ...(row.source_data as IndependentInvoiceRecord), lines } } as DocumentSourceRow;
   });
 
   return normalizeCloudWorkshopPayload({
