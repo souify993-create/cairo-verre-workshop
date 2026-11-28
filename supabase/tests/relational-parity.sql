@@ -105,5 +105,82 @@ begin
   select count(*) into actual from public.cv_document_lines;
   if expected <> actual then raise exception 'document lines mismatch: legacy %, relational %', expected, actual; end if;
 
-  raise notice 'RELATIONAL PARITY PASSED: all parent and child row counts match the legacy payload.';
+
+  -- Exact parent snapshots must remain recoverable until the relational read adapter is proven.
+  if exists (
+    select 1 from public.cv_orders r
+    where not exists (select 1 from jsonb_array_elements(coalesce(p->'orders','[]'::jsonb)) s
+      where s->>'id'=r.id and s=r.source_data)
+  ) then raise exception 'order source snapshot mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_customers r
+    where not exists (select 1 from jsonb_array_elements(coalesce(p->'customers','[]'::jsonb)) s
+      where s->>'id'=r.id and s=r.source_data)
+  ) then raise exception 'customer source snapshot mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_employees r
+    where not exists (select 1 from jsonb_array_elements(coalesce(p->'employees','[]'::jsonb)) s
+      where s->>'id'=r.id and s=r.source_data)
+  ) then raise exception 'employee source snapshot mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_expenses r
+    where not exists (select 1 from jsonb_array_elements(coalesce(p->'expenses','[]'::jsonb)) s
+      where s->>'id'=r.id and s=r.source_data)
+  ) then raise exception 'expense source snapshot mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_supplier_invoices r
+    where not exists (select 1 from jsonb_array_elements(coalesce(p->'supplierInvoices','[]'::jsonb)) s
+      where s->>'id'=r.id and s=r.source_data)
+  ) then raise exception 'supplier invoice source snapshot mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_documents r
+    where r.source_kind='legacy_draft'
+      and not exists (select 1 from jsonb_array_elements(coalesce(p->'drafts','[]'::jsonb)) s
+        where s->>'id'=r.source_id and s=r.source_data)
+  ) then raise exception 'devis source snapshot mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_documents r
+    where r.source_kind='legacy_independent_invoice'
+      and not exists (select 1 from jsonb_array_elements(coalesce(p->'independentInvoices','[]'::jsonb)) s
+        where s->>'id'=r.source_id and s=r.source_data)
+  ) then raise exception 'independent invoice source snapshot mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_payroll_weeks r
+    where not exists (select 1 from jsonb_array_elements(coalesce(p->'payrollWeeks','[]'::jsonb)) s
+      where s->>'id'=r.id and s=r.source_data)
+  ) then raise exception 'payroll week source snapshot mismatch'; end if;
+
+  if exists (
+    select 1 from public.cv_accessory_stock_movements r
+    where r.movement_type='purchase'
+      and r.source_data->>'source_collection'='accessoryPurchases'
+      and not exists (select 1 from jsonb_array_elements(coalesce(p->'accessoryPurchases','[]'::jsonb)) s
+        where s->>'id'=r.id
+          and s->>'label'=r.label_snapshot
+          and s->>'accessoryId'=r.accessory_id
+          and nullif(s->>'quantity','')::numeric=r.quantity)
+  ) then raise exception 'accessory purchase source snapshot mismatch'; end if;
+
+  -- Every child row must retain its original line/payment/attendance object.
+  if exists (select 1 from public.cv_order_lines where source_data is null)
+    or exists (select 1 from public.cv_order_accessories where source_data is null)
+    or exists (select 1 from public.cv_order_payments where source_data is null)
+    or exists (select 1 from public.cv_order_refunds where source_data is null)
+    or exists (select 1 from public.cv_order_avoirs where source_data is null)
+    or exists (select 1 from public.cv_document_lines where source_data is null)
+    or exists (select 1 from public.cv_supplier_invoice_lines where source_data is null)
+    or exists (select 1 from public.cv_supplier_payments where source_data is null)
+    or exists (select 1 from public.cv_employee_attendance where source_data is null)
+    or exists (select 1 from public.cv_employee_advances where source_data is null)
+    or exists (select 1 from public.cv_employee_salary_payments where source_data is null)
+  then raise exception 'one or more child rows are missing source_data snapshots'; end if;
+
+  raise notice 'RELATIONAL PARITY PASSED: row counts and exact source snapshots match.';
 end $$;
