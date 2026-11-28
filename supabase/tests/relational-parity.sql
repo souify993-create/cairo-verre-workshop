@@ -44,7 +44,8 @@ begin
   if expected <> actual then raise exception 'accessory purchase movements mismatch: legacy %, relational %', expected, actual; end if;
 
   select coalesce(sum(jsonb_array_length(coalesce(o->'lines'->'glass','[]'::jsonb))
-                    + jsonb_array_length(coalesce(o->'lines'->'services','[]'::jsonb))),0)
+                    + jsonb_array_length(coalesce(o->'lines'->'services','[]'::jsonb))
+                    + jsonb_array_length(coalesce(o->'lines'->'accessories','[]'::jsonb))),0)
     into expected from jsonb_array_elements(coalesce(p->'orders','[]'::jsonb)) o;
   select count(*) into actual from public.cv_order_lines;
   if expected <> actual then raise exception 'order lines mismatch: legacy %, relational %', expected, actual; end if;
