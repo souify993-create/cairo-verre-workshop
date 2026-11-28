@@ -9,108 +9,152 @@ import type { Employee, PayrollWeek } from "@/lib/payroll";
 import type { Draft } from "@/lib/storage";
 
 type SourceRow<T> = { source_data: T };
-type DocumentSourceRow = { source_kind: string; source_data: Draft | IndependentInvoiceRecord };
-type AccessoryPurchaseRow = {
-  id: string;
-  accessory_id: string;
-  label_snapshot: string;
-  quantity: number;
-  source_data: Record<string, unknown>;
-};
+type DocumentSourceRow = { id?: string; source_kind: string; source_data: Draft | IndependentInvoiceRecord };
+type AccessoryPurchaseRow = { id: string; accessory_id: string; label_snapshot: string; quantity: number; source_data: Record<string, unknown> };
+type ChildRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; document_id?: string; line_type?: string; position?: number; source_data: Record<string, unknown> };
+type PaymentRow = { order_id?: string; supplier_invoice_id?: string; payroll_week_id?: string; source_data: Record<string, unknown> };
 
 export type RelationalWorkshopRows = {
   orders: SourceRow<StoredOrder>[];
+  orderLines: ChildRow[];
+  orderAccessories: ChildRow[];
+  orderPayments: PaymentRow[];
+  orderRefunds: PaymentRow[];
+  orderAvoirs: PaymentRow[];
   accessoryPurchases: AccessoryPurchaseRow[];
   supplierInvoices: SourceRow<SupplierInvoice>[];
+  supplierInvoiceLines: ChildRow[];
+  supplierPayments: PaymentRow[];
   expenses: SourceRow<ExpenseRecord>[];
   employees: SourceRow<Employee>[];
   payrollWeeks: SourceRow<PayrollWeek>[];
+  attendance: ChildRow[];
+  advances: PaymentRow[];
+  salaryPayments: PaymentRow[];
   customers: SourceRow<CustomerRecord>[];
   documents: DocumentSourceRow[];
+  documentLines: ChildRow[];
 };
 
 const dateKey = (value: unknown): string => typeof value === "string" ? value : "";
 const sortByDate = <T,>(items: T[], getDate: (item: T) => unknown, getId: (item: T) => unknown): T[] =>
-  [...items].sort((a, b) => dateKey(getDate(a)).localeCompare(dateKey(getDate(b))) ||
-    String(getId(a) ?? "").localeCompare(String(getId(b) ?? "")));
+  [...items].sort((a, b) => dateKey(getDate(a)).localeCompare(dateKey(getDate(b))) || String(getId(a) ?? "").localeCompare(String(getId(b) ?? "")));
+const children = (rows: ChildRow[], key: "order_id" | "supplier_invoice_id" | "payroll_week_id" | "document_id", id: string): Record<string, unknown>[] =>
+  rows.filter((row) => row[key] === id).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((row) => row.source_data);
+const payments = (rows: PaymentRow[], key: "order_id" | "supplier_invoice_id" | "payroll_week_id", id: string): Record<string, unknown>[] =>
+  rows.filter((row) => row[key] === id).map((row) => row.source_data);
 
-/**
- * Compatibility projection for the existing UI/state model.
- * Each aggregate is read from its own relational row snapshot; the singleton
- * workshop_state JSONB document is not queried by this adapter.
- *
- * source_data remains a per-record compatibility snapshot until each domain's
- * typed-column mapper has its own verified parity tests.
- */
+/** Rebuilds the legacy UI model from relational parent and child records, without reading workshop_state. */
 export function buildRelationalWorkshopPayload(rows: RelationalWorkshopRows): CloudWorkshopPayload {
   const accessoryPurchases: AccessoryPurchase[] = rows.accessoryPurchases.map((row) => {
     const { source_collection: _sourceCollection, ...source } = row.source_data;
-    return {
-      ...source,
-      id: String(source.id ?? row.id),
-      accessoryId: String(source.accessoryId ?? row.accessory_id),
-      label: String(source.label ?? row.label_snapshot),
-      quantity: Number(source.quantity ?? row.quantity),
-    } as AccessoryPurchase;
+    return { ...source, id: String(source.id ?? row.id), accessoryId: String(source.accessoryId ?? row.accessory_id),
+      label: String(source.label ?? row.label_snapshot), quantity: Number(source.quantity ?? row.quantity) } as AccessoryPurchase;
+  });
+
+  const orders = rows.orders.map(({ source_data: source }) => {
+    const id = String(source.id);
+    const lineRows = rows.orderLines.filter((row) => row.order_id === id);
+    const lines = {
+      glass: lineRows.filter((row) => row.line_type === "glass").sort((a,b)=>(a.position??0)-(b.position??0)).map(row=>row.source_data),
+      services: lineRows.filter((row) => row.line_type === "service").sort((a,b)=>(a.position??0)-(b.position??0)).map(row=>row.source_data),
+      accessories: lineRows.filter((row) => row.line_type === "accessory").sort((a,b)=>(a.position??0)-(b.position??0)).map(row=>row.source_data),
+    };
+    return { ...source, lines,
+      accessories: children(rows.orderAccessories, "order_id", id),
+      payments: payments(rows.orderPayments, "order_id", id),
+      refunds: payments(rows.orderRefunds, "order_id", id),
+      avoirs: payments(rows.orderAvoirs, "order_id", id),
+    } as StoredOrder;
+  });
+
+  const supplierInvoices = rows.supplierInvoices.map(({ source_data: source }) => {
+    const id = String(source.id);
+    return { ...source, lines: children(rows.supplierInvoiceLines, "supplier_invoice_id", id),
+      payments: payments(rows.supplierPayments, "supplier_invoice_id", id) } as SupplierInvoice;
+  });
+  const payrollWeeks = rows.payrollWeeks.map(({ source_data: source }) => {
+    const id = String(source.id);
+    return { ...source, attendance: children(rows.attendance, "payroll_week_id", id),
+      advances: payments(rows.advances, "payroll_week_id", id),
+      salaryPayments: payments(rows.salaryPayments, "payroll_week_id", id) } as PayrollWeek;
+  });
+  const documents = rows.documents.map((row) => {
+    const id = String(row.id ?? row.source_data.id);
+    const lines = children(rows.documentLines, "document_id", id);
+    if (row.source_kind === "legacy_draft") {
+      const draft = row.source_data as Draft;
+      return { ...draft,
+        glass: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_type === "glass")),
+        services: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_type === "service")),
+        accessories: lines.filter((line) => rows.documentLines.some((r) => r.document_id === id && r.source_data === line && r.line_type === "accessory")),
+      } as DocumentSourceRow;
+    }
+    return { ...row, source_data: { ...(row.source_data as IndependentInvoiceRecord), lines } } as DocumentSourceRow;
   });
 
   return normalizeCloudWorkshopPayload({
     version: 1,
-    orders: sortByDate(rows.orders.map((row) => row.source_data), (item) => item.createdAt, (item) => item.id),
+    orders: sortByDate(orders, (item) => item.createdAt, (item) => item.id),
     accessoryPurchases,
-    supplierInvoices: sortByDate(rows.supplierInvoices.map((row) => row.source_data), (item) => item.date, (item) => item.id),
+    supplierInvoices: sortByDate(supplierInvoices, (item) => item.date, (item) => item.id),
     expenses: sortByDate(rows.expenses.map((row) => row.source_data), (item) => item.startDate, (item) => item.id),
     employees: [...rows.employees.map((row) => row.source_data)].sort((a, b) => a.name.localeCompare(b.name, "fr")),
-    payrollWeeks: sortByDate(rows.payrollWeeks.map((row) => row.source_data), (item) => item.weekStart, (item) => item.id),
+    payrollWeeks: sortByDate(payrollWeeks, (item) => item.weekStart, (item) => item.id),
     customers: [...rows.customers.map((row) => row.source_data)].sort((a, b) => a.name.localeCompare(b.name, "fr")),
-    independentInvoices: sortByDate(
-      rows.documents.filter((row) => row.source_kind === "legacy_independent_invoice")
-        .map((row) => row.source_data as IndependentInvoiceRecord),
-      (item) => item.invoiceDate,
-      (item) => item.id,
-    ),
-    drafts: sortByDate(
-      rows.documents.filter((row) => row.source_kind === "legacy_draft")
-        .map((row) => row.source_data as Draft),
-      (item) => item.createdAt,
-      (item) => item.id,
-    ),
+    independentInvoices: sortByDate(documents.filter((row) => row.source_kind === "legacy_independent_invoice")
+      .map((row) => row.source_data as IndependentInvoiceRecord), (item) => item.invoiceDate, (item) => item.id),
+    drafts: sortByDate(documents.filter((row) => row.source_kind === "legacy_draft")
+      .map((row) => row.source_data as Draft), (item) => item.createdAt, (item) => item.id),
   });
 }
 
-/** Read-only relational loader. It intentionally does not write or change app state. */
-export async function loadRelationalWorkshopPayload(
-  supabase: SupabaseClient,
-): Promise<CloudWorkshopPayload> {
+/** Read-only relational loader. The live app remains on workshop_state until parity is proven. */
+export async function loadRelationalWorkshopPayload(supabase: SupabaseClient): Promise<CloudWorkshopPayload> {
   const results = await Promise.all([
     supabase.from("cv_orders").select("source_data").order("id"),
-    supabase.from("cv_accessory_stock_movements")
-      .select("id,accessory_id,label_snapshot,quantity,source_data")
-      .eq("movement_type", "purchase")
-      .filter("source_data->>source_collection", "eq", "accessoryPurchases")
-      .order("id"),
+    supabase.from("cv_order_lines").select("order_id,line_type,position,source_data").order("position"),
+    supabase.from("cv_order_accessories").select("order_id,position,source_data").order("position"),
+    supabase.from("cv_order_payments").select("order_id,source_data"),
+    supabase.from("cv_order_refunds").select("order_id,source_data"),
+    supabase.from("cv_order_avoirs").select("order_id,source_data"),
+    supabase.from("cv_accessory_stock_movements").select("id,accessory_id,label_snapshot,quantity,source_data")
+      .eq("movement_type", "purchase").filter("source_data->>source_collection", "eq", "accessoryPurchases").order("id"),
     supabase.from("cv_supplier_invoices").select("source_data").order("id"),
+    supabase.from("cv_supplier_invoice_lines").select("supplier_invoice_id,position,source_data").order("position"),
+    supabase.from("cv_supplier_payments").select("supplier_invoice_id,source_data"),
     supabase.from("cv_expenses").select("source_data").order("id"),
     supabase.from("cv_employees").select("source_data").order("id"),
     supabase.from("cv_payroll_weeks").select("source_data").order("id"),
+    supabase.from("cv_employee_attendance").select("payroll_week_id,attendance_date,source_data").order("attendance_date"),
+    supabase.from("cv_employee_advances").select("payroll_week_id,source_data"),
+    supabase.from("cv_employee_salary_payments").select("payroll_week_id,source_data"),
     supabase.from("cv_customers").select("source_data").order("id"),
-    supabase.from("cv_documents")
-      .select("source_kind,source_data")
-      .in("source_kind", ["legacy_draft", "legacy_independent_invoice"])
-      .order("id"),
+    supabase.from("cv_documents").select("id,source_kind,source_data")
+      .in("source_kind", ["legacy_draft", "legacy_independent_invoice"]).order("id"),
+    supabase.from("cv_document_lines").select("document_id,line_kind,position,source_data").order("position"),
   ] as const);
-
-  const firstError = results.find((result) => result.error)?.error;
-  if (firstError) throw firstError;
-
+  const error = results.find((result) => result.error)?.error;
+  if (error) throw error;
   return buildRelationalWorkshopPayload({
     orders: (results[0].data ?? []) as SourceRow<StoredOrder>[],
-    accessoryPurchases: (results[1].data ?? []) as AccessoryPurchaseRow[],
-    supplierInvoices: (results[2].data ?? []) as SourceRow<SupplierInvoice>[],
-    expenses: (results[3].data ?? []) as SourceRow<ExpenseRecord>[],
-    employees: (results[4].data ?? []) as SourceRow<Employee>[],
-    payrollWeeks: (results[5].data ?? []) as SourceRow<PayrollWeek>[],
-    customers: (results[6].data ?? []) as SourceRow<CustomerRecord>[],
-    documents: (results[7].data ?? []) as DocumentSourceRow[],
+    orderLines: (results[1].data ?? []) as ChildRow[],
+    orderAccessories: (results[2].data ?? []) as ChildRow[],
+    orderPayments: (results[3].data ?? []) as PaymentRow[],
+    orderRefunds: (results[4].data ?? []) as PaymentRow[],
+    orderAvoirs: (results[5].data ?? []) as PaymentRow[],
+    accessoryPurchases: (results[6].data ?? []) as AccessoryPurchaseRow[],
+    supplierInvoices: (results[7].data ?? []) as SourceRow<SupplierInvoice>[],
+    supplierInvoiceLines: (results[8].data ?? []) as ChildRow[],
+    supplierPayments: (results[9].data ?? []) as PaymentRow[],
+    expenses: (results[10].data ?? []) as SourceRow<ExpenseRecord>[],
+    employees: (results[11].data ?? []) as SourceRow<Employee>[],
+    payrollWeeks: (results[12].data ?? []) as SourceRow<PayrollWeek>[],
+    attendance: (results[13].data ?? []) as ChildRow[],
+    advances: (results[14].data ?? []) as PaymentRow[],
+    salaryPayments: (results[15].data ?? []) as PaymentRow[],
+    customers: (results[16].data ?? []) as SourceRow<CustomerRecord>[],
+    documents: (results[17].data ?? []) as DocumentSourceRow[],
+    documentLines: (results[18].data ?? []) as ChildRow[],
   });
 }
