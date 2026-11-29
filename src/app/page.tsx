@@ -56,6 +56,9 @@ export default function Home(){
  const [cloudReady,setCloudReady]=useState(false),[cloudError,setCloudError]=useState("");
  const cloudRevision=useRef(0);
  const cloudBase=useRef<CloudWorkshopPayload|null>(null);
+ const cloudSaveQueue=useRef<Promise<void>>(Promise.resolve());
+ const pendingCloudSaves=useRef<Map<string,Promise<boolean>>>(new Map());
+ const blockedCloudSave=useRef<{fingerprint:string;revision:number}|null>(null);
  const [confirmation,setConfirmation]=useState<{title:string;message:string;confirmLabel:string;danger:boolean;kind:"confirm"|"info"|"success"|"warning"|"error"}|null>(null);
  const confirmationResolver=useRef<((value:boolean)=>void)|null>(null);
  const requestConfirmation=(message:string,title="Confirmer l’opération",confirmLabel="Confirmer",danger=false)=>new Promise<boolean>(resolve=>{confirmationResolver.current=resolve;setConfirmation({title,message,confirmLabel,danger,kind:"confirm"});});
@@ -164,13 +167,14 @@ export default function Home(){
  },[isAdmin]);
  const totals=useMemo(()=>quoteTotals(glass,measuredServices,accessories),[glass,measuredServices,accessories]);
   const validQuote=isValidQuote(glass,measuredServices,accessories);
- const persistCloudState=async(nextWorkshop:WorkshopStore,nextDrafts:Draft[])=>{
+ const persistCloudStateNow=async(nextWorkshop:WorkshopStore,nextDrafts:Draft[],fingerprint:string)=>{
   if(DEMO_MODE){setWorkshop(nextWorkshop);setDrafts(nextDrafts);setOrderPage(1);setCashPage(1);const a=writeWorkshopStore(nextWorkshop),b=writeDrafts(nextDrafts);if(!a||!b)alert("Enregistrement local impossible : vérifiez le stockage de cet appareil.");return a&&b;}
   if(!cloudReady){alert("Les données partagées ne sont pas encore prêtes. Réessayez dans un instant.");return false;}
   try{
    const base=cloudBase.current;
    if(!base)throw new Error("La base de synchronisation n’est pas initialisée. Rechargez la page.");
    const proposed={...nextWorkshop,drafts:nextDrafts} as CloudWorkshopPayload;
+   if(areWorkshopPayloadsEquivalent(base,proposed))return true;
    const saved=await saveCloudWorkshopMerge(createSupabaseBrowserClient(),base,proposed);
    // A slower response must never replace a newer snapshot already received
    // by this tab from another in-flight save.
@@ -183,6 +187,7 @@ export default function Home(){
     const workshopCached=writeWorkshopStore(mergedWorkshop),draftsCached=writeDrafts(mergedDrafts);
     if(!workshopCached||!draftsCached)alert("Enregistrement cloud réussi, mais la copie locale de secours n’a pas pu être actualisée.");
    }
+   blockedCloudSave.current=null;
    return true;
   }catch(error){
    const message=error instanceof Error?error.message:"Erreur de synchronisation.";
@@ -194,6 +199,7 @@ export default function Home(){
       const latestWorkshop=decodeWorkshopStore(JSON.stringify(latest.payload));
       const latestDrafts=decodeDraftStore(JSON.stringify(latest.payload.drafts));
       cloudBase.current={...latestWorkshop,drafts:latestDrafts};
+      blockedCloudSave.current={fingerprint,revision:latest.revision};
       setWorkshop(latestWorkshop);setDrafts(latestDrafts);
       writeWorkshopStore(latestWorkshop);writeDrafts(latestDrafts);
      }
@@ -204,6 +210,18 @@ export default function Home(){
    }else alert("Échec de l’enregistrement partagé : "+message);
    return false;
   }
+ };
+ const persistCloudState=(nextWorkshop:WorkshopStore,nextDrafts:Draft[]):Promise<boolean>=>{
+  const fingerprint=JSON.stringify({workshop:nextWorkshop,drafts:nextDrafts});
+  const pending=pendingCloudSaves.current.get(fingerprint);
+  if(pending)return pending;
+  const blocked=blockedCloudSave.current;
+  if(blocked?.fingerprint===fingerprint&&blocked.revision===cloudRevision.current)return Promise.resolve(false);
+  const task=cloudSaveQueue.current.then(()=>persistCloudStateNow(nextWorkshop,nextDrafts,fingerprint));
+  cloudSaveQueue.current=task.then(()=>undefined,()=>undefined);
+  pendingCloudSaves.current.set(fingerprint,task);
+  void task.then(()=>{if(pendingCloudSaves.current.get(fingerprint)===task)pendingCloudSaves.current.delete(fingerprint);},()=>{if(pendingCloudSaves.current.get(fingerprint)===task)pendingCloudSaves.current.delete(fingerprint);});
+  return task;
  };
  const persistDraft=async()=>{
   if(!validQuote){alert("Complétez les désignations, dimensions et quantités avant d’enregistrer le devis.");return;}
