@@ -9,7 +9,7 @@ const lineArea=(l:PurchaseLine)=>(l.kind==="glass"&&Number(l.widthMm)>0&&Number(
 const lineTotal=(l:PurchaseLine)=>(l.kind==="glass"?lineArea(l):l.quantity)*l.unitPrice;
 const round2=(n:number)=>Math.round((n+Number.EPSILON)*100)/100;
 
-export function PurchasesPanel({invoices,onAdd,onUpdate,glassCatalog,accessoryCatalog}:{invoices:SupplierInvoice[];onAdd:(invoice:SupplierInvoice)=>void;onUpdate:(invoice:SupplierInvoice)=>Promise<boolean>;glassCatalog:readonly string[];accessoryCatalog:readonly string[]}){
+export function PurchasesPanel({invoices,onAdd,onAddPayment,glassCatalog,accessoryCatalog}:{invoices:SupplierInvoice[];onAdd:(invoice:SupplierInvoice)=>void;onAddPayment:(invoiceId:string,payment:SupplierPayment)=>Promise<boolean>;glassCatalog:readonly string[];accessoryCatalog:readonly string[]}){
  const [supplier,setSupplier]=useState(""); const [invoiceNumber,setInvoiceNumber]=useState(""); const [date,setDate]=useState(today());
  const [lines,setLines]=useState<PurchaseLine[]>([blankLine()]);
  const [discountPercent,setDiscountPercent]=useState(0);
@@ -37,7 +37,7 @@ export function PurchasesPanel({invoices,onAdd,onUpdate,glassCatalog,accessoryCa
    if(!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)||Number.isNaN(new Date(paymentDate+"T00:00:00").getTime())){alert("Date de paiement invalide.");return;}
    if((paymentMethod==="Chèque"||paymentMethod==="Effet")&&(!paymentReference.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(paymentDueDate))){alert("La référence et la date d’échéance sont obligatoires.");return;}
    const payment:SupplierPayment={id:crypto.randomUUID(),date:paymentDate,amount,method:paymentMethod,status:paymentMethod==="Chèque"||paymentMethod==="Effet"?"pending":"confirmed",...((paymentMethod==="Chèque"||paymentMethod==="Effet")?{reference:paymentReference.trim(),dueDate:paymentDueDate}:{})};
-   setPaymentSaving(true);try{if(await onUpdate({...paymentInvoice,payments:[...(paymentInvoice.payments||[]),payment]}))setPaymentInvoice(null);}finally{setPaymentSaving(false);}
+   setPaymentSaving(true);try{if(await onAddPayment(paymentInvoice.id,payment))setPaymentInvoice(null);}finally{setPaymentSaving(false);}
  };
  const validLines=lines.length>0&&lines.every(l=>l.label.trim()&&Number.isFinite(l.quantity)&&l.quantity>0&&Number.isFinite(l.unitPrice)&&l.unitPrice>=0&&(l.kind!=="glass"||(Number(l.widthMm)>0&&Number(l.heightMm)>0)));
  const submit=()=>{
