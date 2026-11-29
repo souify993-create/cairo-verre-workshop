@@ -9,7 +9,7 @@ const lineArea=(l:PurchaseLine)=>(l.kind==="glass"&&Number(l.widthMm)>0&&Number(
 const lineTotal=(l:PurchaseLine)=>(l.kind==="glass"?lineArea(l):l.quantity)*l.unitPrice;
 const round2=(n:number)=>Math.round((n+Number.EPSILON)*100)/100;
 
-export function PurchasesPanel({invoices,onAdd,onUpdate,glassCatalog,accessoryCatalog}:{invoices:SupplierInvoice[];onAdd:(invoice:SupplierInvoice)=>void;onAddPayment:(invoiceId:string,payment:SupplierPayment)=>Promise<boolean>;glassCatalog:readonly string[];accessoryCatalog:readonly string[]}){
+export function PurchasesPanel({invoices,onAdd,onAddPayment,glassCatalog,accessoryCatalog}:{invoices:SupplierInvoice[];onAdd:(invoice:SupplierInvoice)=>void;onAddPayment:(invoiceId:string,payment:SupplierPayment)=>Promise<boolean>;glassCatalog:readonly string[];accessoryCatalog:readonly string[]}){
  const [supplier,setSupplier]=useState(""); const [invoiceNumber,setInvoiceNumber]=useState(""); const [date,setDate]=useState(today());
  const [lines,setLines]=useState<PurchaseLine[]>([blankLine()]);
  const [discountPercent,setDiscountPercent]=useState(0);
