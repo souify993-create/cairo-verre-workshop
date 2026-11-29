@@ -22,7 +22,7 @@ export function CustomersPanel({customers,orders,customerRecords,onSettleAvoir,o
  return <div className="content">
   <div className="intro"><div><h2>Clients et fournisseurs</h2><p>Consultez séparément les comptes clients et les comptes fournisseurs.</p></div><span className="draft-count">{activeTab==="clients"?names.length+" client(s)":invoices.length+" facture(s)"}</span></div>
   <div className="panel caisse-tabs"><button className={"caisse-tab "+(activeTab==="clients"?"active":"")} onClick={()=>setActiveTab("clients")}>Compte client</button><button className={"caisse-tab "+(activeTab==="suppliers"?"active":"")} onClick={()=>setActiveTab("suppliers")}>Comptes fournisseur</button></div>
-  {activeTab==="suppliers"?<SupplierAccountsPanel invoices={invoices} onUpdate={onUpdateSupplierInvoice}/>:<>
+  {activeTab==="suppliers"?<SupplierAccountsPanel invoices={invoices} onAddPayment={onAddSupplierPayment}/>:<>
   <section className="panel"><div className="panel-heading"><div><h3 style={{color:"#c6534b"}}>Client Avoir</h3><p>Les avoirs issus des modifications de commandes. Leur règlement ne crée aucune Sortie dans la caisse.</p></div><span className="draft-count">{avoirs.length} avoir(s)</span></div>
    {avoirs.length?avoirs.map(({order,avoir})=><div className="saved-draft" key={avoir.id}><div><strong>{order.customer} · {order.number}</strong><span>{avoir.date} · Avoir client en attente</span></div><strong>{money(avoir.amount)}</strong><button className="add-btn" onClick={()=>onSettleAvoir(order.id,avoir.id)}>Rembourser</button></div>):<div className="empty-inline">Aucun avoir client en attente.</div>}
   </section>
