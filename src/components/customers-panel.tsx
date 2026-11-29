@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import type { CustomerBalance } from "@/lib/ledger";
 import type { StoredOrder } from "@/lib/workshop";
-import type { CustomerRecord, SupplierInvoice } from "@/lib/workshop-storage";
+import type { CustomerRecord, SupplierInvoice, SupplierPayment } from "@/lib/workshop-storage";
 import { SupplierAccountsPanel } from "@/components/supplier-accounts-panel";
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const netPaid=(order:StoredOrder)=>order.payments.filter(p=>p.status==="confirmed").reduce((s,p)=>s+p.amount,0)-order.refunds.filter(r=>r.status==="confirmed").reduce((s,r)=>s+r.amount,0);
