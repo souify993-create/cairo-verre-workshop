@@ -152,7 +152,7 @@ test("purchase service lines calculate area and linear metres from millimetre di
   assert.equal(purchaseLineMeasure(area), 2.88);
   assert.equal(purchaseLineTotal(area), 144);
   const linear = { kind: "service" as const, unit: "ml" as const, label: "Joint", widthMm: 1200, quantity: 3, unitPrice: 20 };
-  assert.equal(purchaseLineMeasure(linear), 3.6);
+  assert.ok(Math.abs(purchaseLineMeasure(linear) - 3.6) < 1e-9);
   assert.equal(purchaseLineTotal(linear), 72);
 });
 
