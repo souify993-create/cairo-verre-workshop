@@ -1,12 +1,12 @@
 "use client";
 import { useMemo, useState } from "react";
-import { supplierInvoicePaid, type PurchaseLine, type SupplierInvoice, type SupplierPayment } from "@/lib/workshop-storage";
+import { purchaseLineMeasure, purchaseLineTotal, supplierInvoicePaid, type PurchaseLine, type SupplierInvoice, type SupplierPayment } from "@/lib/workshop-storage";
 
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const blankLine=():PurchaseLine=>({kind:"glass",label:"",quantity:1,unitPrice:0,widthMm:0,heightMm:0,unit:"m²"});
-const lineMeasure=(l:PurchaseLine)=>{const unit=l.kind==="glass"?"m²":l.unit||"unité";if(unit==="m²")return Number(l.widthMm)>0&&Number(l.heightMm)>0?Number(l.widthMm)*Number(l.heightMm)/1000000*l.quantity:0;if(unit==="ml")return Number(l.widthMm)>0?Number(l.widthMm)/1000*l.quantity:0;return l.quantity;};
-const lineTotal=(l:PurchaseLine)=>lineMeasure(l)*l.unitPrice;
+const lineMeasure=purchaseLineMeasure;
+const lineTotal=purchaseLineTotal;
 const round2=(n:number)=>Math.round((n+Number.EPSILON)*100)/100;
 
 export function PurchasesPanel({invoices,onAdd,onAddPayment,glassCatalog,accessoryCatalog}:{invoices:SupplierInvoice[];onAdd:(invoice:SupplierInvoice)=>void;onAddPayment:(invoiceId:string,payment:SupplierPayment)=>Promise<boolean>;glassCatalog:readonly string[];accessoryCatalog:readonly string[]}){
