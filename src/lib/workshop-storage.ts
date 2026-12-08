@@ -4,6 +4,8 @@ import type { ExpenseRecord } from "./operations";
 import type { Employee, PayrollWeek } from "./payroll";
 
 export type PurchaseLine = { label: string; quantity: number; unitPrice: number; widthMm?: number; heightMm?: number; kind?: "glass" | "accessory" | "service"; unit?: "unité" | "m²" | "ml" };
+export const purchaseLineMeasure = (line: PurchaseLine): number => { const unit = line.kind === "glass" ? "m²" : line.unit || "unité"; if (unit === "m²") return Number(line.widthMm) > 0 && Number(line.heightMm) > 0 ? Number(line.widthMm) * Number(line.heightMm) / 1_000_000 * line.quantity : 0; if (unit === "ml") return Number(line.widthMm) > 0 ? Number(line.widthMm) / 1_000 * line.quantity : 0; return line.quantity; };
+export const purchaseLineTotal = (line: PurchaseLine): number => purchaseLineMeasure(line) * line.unitPrice;
 export type SupplierPayment = { id: string; date: string; amount: number; method: PaymentMethod; status?: "pending" | "confirmed" | "cancelled"; reference?: string; dueDate?: string };
 export type SupplierInvoice = {
   id: string; supplier: string; invoiceNumber: string; date: string;
