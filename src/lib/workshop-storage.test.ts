@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeWorkshopStore, supplierInvoicePaid } from "./workshop-storage";
+import { decodeWorkshopStore, purchaseLineMeasure, purchaseLineTotal, supplierInvoicePaid } from "./workshop-storage";
 import { markOrderDelivered, orderFromDraft } from "./workshop";
 import type { Draft } from "./storage";
 
@@ -144,4 +144,22 @@ test("customer remission payment records are retained without changing other cas
 test("independent invoices default to an empty archive in older stores", () => {
   const decoded = decodeWorkshopStore(JSON.stringify({ version: 1, orders: [], accessoryPurchases: [] }));
   assert.deepEqual(decoded.independentInvoices, []);
+});
+
+
+test("purchase service lines calculate area and linear metres from millimetre dimensions", () => {
+  const area = { kind: "service" as const, unit: "m²" as const, label: "Façonnage", widthMm: 1200, heightMm: 800, quantity: 3, unitPrice: 50 };
+  assert.equal(purchaseLineMeasure(area), 2.88);
+  assert.equal(purchaseLineTotal(area), 144);
+  const linear = { kind: "service" as const, unit: "ml" as const, label: "Joint", widthMm: 1200, quantity: 3, unitPrice: 20 };
+  assert.ok(Math.abs(purchaseLineMeasure(linear) - 3.6) < 1e-9);
+  assert.equal(purchaseLineTotal(linear), 72);
+});
+
+test("purchase service dimensions and selected units survive store decoding", () => {
+  const invoice = { id: "service-inv", supplier: "Fournisseur Service", invoiceNumber: "FS-1", date: "2026-12-08", category: "mixed", lines: [{ kind: "service", label: "Façonnage", widthMm: 1200, heightMm: 800, unit: "m²", quantity: 3, unitPrice: 50 }, { kind: "service", label: "Joint", widthMm: 1200, unit: "ml", quantity: 3, unitPrice: 20 }], totalHT: 180, totalTVA: 36, totalTTC: 216, paidAmount: 0, paymentMethod: "Non réglé" };
+  const decoded = decodeWorkshopStore(JSON.stringify({ version: 1, orders: [], accessoryPurchases: [], supplierInvoices: [invoice] }));
+  assert.equal(decoded.supplierInvoices.length, 1);
+  assert.equal(decoded.supplierInvoices[0].lines[0].unit, "m²");
+  assert.equal(decoded.supplierInvoices[0].lines[1].unit, "ml");
 });

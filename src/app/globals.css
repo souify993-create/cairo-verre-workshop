@@ -220,3 +220,13 @@
 .purchase-summary .purchase-grand-total span,.purchase-summary .purchase-grand-total strong{color:#174b80}
 @media(max-width:900px){.purchase-line-labels{grid-template-columns:100px minmax(120px,1fr) 58px 58px 54px 75px 85px 28px}.purchase-summary strong{font-size:15px}}
 @media(max-width:650px){.purchase-line-labels{grid-template-columns:95px minmax(120px,1fr) 58px 58px 54px 68px 75px 28px;min-width:560px}.purchase-summary{grid-template-columns:1fr}.purchase-discount-row{align-items:stretch;gap:12px}.purchase-discount-row>div{text-align:left}}
+
+
+/* Achat service lines: keep the unit selector beside the service designation. */
+.purchase-line{grid-template-columns:112px minmax(190px,1.8fr) 75px 75px 62px 85px 100px 30px}
+.purchase-line-labels{grid-template-columns:112px minmax(190px,1.8fr) 75px 75px 62px 85px 100px 30px}
+.purchase-designation-wrap{display:flex;align-items:center;gap:5px;min-width:0}
+.purchase-designation-wrap .purchase-designation{flex:1;min-width:0;width:100%}
+.purchase-unit{width:66px;flex:none;padding:0 5px;font-size:11px}
+@media(max-width:900px){.purchase-line{grid-template-columns:100px minmax(180px,1fr) 65px 65px 54px 78px 85px 28px;overflow-x:auto}.purchase-line-labels{grid-template-columns:100px minmax(180px,1fr) 65px 65px 54px 78px 85px 28px}}
+@media(max-width:650px){.purchase-line{grid-template-columns:95px minmax(180px,1fr) 64px 64px 50px 78px 82px 28px;min-width:640px}.purchase-line-labels{grid-template-columns:95px minmax(180px,1fr) 64px 64px 50px 78px 82px 28px;min-width:640px}}
