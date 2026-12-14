@@ -483,7 +483,15 @@ export default function Home(){
   }catch(error){alert("Impossible d'enregistrer le règlement : "+(error instanceof Error?error.message:"Erreur de synchronisation."));return false;}
  };
  const confirmChequeRefund=async(order:StoredOrder,refundId:string)=>{try{const updated=confirmRefund(order,refundId);await saveWorkshop({...workshop,orders:workshop.orders.map(o=>o.id===order.id?updated:o)});}catch(error){alert(error instanceof Error?error.message:"Erreur de confirmation du remboursement.");}};
- const deleteDeliveredOrder=async(order:StoredOrder)=>{if(!await requestConfirmation("Supprimer définitivement "+order.number+" ? Tous ses paiements, mouvements et avoirs liés seront supprimés du système.","Suppression définitive","Supprimer",true))return;await saveWorkshop({...workshop,orders:workshop.orders.filter(o=>o.id!==order.id)});};
+ const deleteDeliveredOrder=async(order:StoredOrder)=>{
+  if(!await requestConfirmation("Supprimer définitivement "+order.number+" ? Les paiements et mouvements liés seront supprimés. Si elle possède une facture dédiée à cette seule commande, cette facture sera supprimée aussi.","Suppression définitive","Supprimer",true))return;
+  try{
+   const {data,error}=await createSupabaseBrowserClient().rpc("cv_delete_delivered_order",{p_order_id:order.id});
+   if(error)throw error;
+   if(!data||!(Array.isArray(data)?data.length>0:Boolean(data.deleted_order_id)))throw new Error("La suppression n'a pas été confirmée.");
+   window.location.reload();
+  }catch(error){alert("Impossible de supprimer la commande : "+(error instanceof Error?error.message:"Erreur de synchronisation."));}
+ };
  const settleAvoir=async(orderId:string,avoirId:string)=>{const order=workshop.orders.find(o=>o.id===orderId);if(!order)return;try{const updated=settleCustomerAvoir(order,avoirId);await saveWorkshop({...workshop,orders:workshop.orders.map(o=>o.id===orderId?updated:o)});}catch(error){alert(error instanceof Error?error.message:"Erreur Avoir client.");}};
  const updateGlassLine=(line:GlassLine,p:Partial<GlassLine>)=>setGlass(a=>a.map(x=>x===line?{...x,...p}:x));
  const updateGlassGroupLabel=(groupId:string,label:string)=>setGlass(a=>a.map(x=>glassGroupKey(x)===groupId?{...x,label}:x));
