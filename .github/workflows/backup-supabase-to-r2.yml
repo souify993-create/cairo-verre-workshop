@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/backup-supabase-to-r2.yml"
 
 permissions:
   contents: read
@@ -16,6 +19,20 @@ jobs:
   backup:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres-restore-test:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: restore-test-only
+          POSTGRES_DB: restore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d restore_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -97,6 +114,43 @@ jobs:
             --endpoint-url "$ENDPOINT" \
             --query 'ContentLength' \
             --output text
+
+      - name: Download backup and restore into isolated PostgreSQL 17 test database
+        shell: bash
+        env:
+          BACKUP_FILE: ${{ steps.dump.outputs.file }}
+          PGPASSWORD: restore-test-only
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          RESTORE_FILE="$RUNNER_TEMP/cairo-verre-backup/restore-test.dump"
+          mkdir -p "$RUNNER_TEMP/cairo-verre-backup"
+          aws s3 cp "s3://$R2_BUCKET/daily/$BACKUP_FILE" "$RESTORE_FILE" \
+            --endpoint-url "$ENDPOINT" --only-show-errors
+          test -s "$RESTORE_FILE"
+          pg_restore --list "$RESTORE_FILE" > "$RUNNER_TEMP/cairo-verre-backup/archive.list"
+          test -s "$RUNNER_TEMP/cairo-verre-backup/archive.list"
+          psql "postgresql://postgres:restore-test-only@localhost:5432/restore_test" \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          DO $ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+          END $;
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE TABLE IF NOT EXISTS auth.users (id uuid PRIMARY KEY);
+          CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
+          CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS 'SELECT ''{}''::jsonb';
+          CREATE SCHEMA IF NOT EXISTS extensions;
+          CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+          CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
+          SQL
+          pg_restore --no-owner --no-acl --exit-on-error \
+            --dbname="postgresql://postgres:restore-test-only@localhost:5432/restore_test" \
+            "$RESTORE_FILE"
+          psql "postgresql://postgres:restore-test-only@localhost:5432/restore_test" \
+            -v ON_ERROR_STOP=1 -Atc \
+            "SELECT 'restored_customers=' || count(*) FROM public.cv_customers; SELECT 'restored_suppliers=' || count(*) FROM public.cv_suppliers; SELECT 'restored_orders=' || count(*) FROM public.cv_orders;"
 
       - name: Remove temporary dump
         if: always()
