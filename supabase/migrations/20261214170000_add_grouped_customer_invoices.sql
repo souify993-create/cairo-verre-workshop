@@ -145,6 +145,21 @@ begin
   end if;
 
   if exists (
+    select 1
+    from jsonb_array_elements(p_source_data->'orders') s
+    left join public.cv_orders o on o.id=s->>'id'
+    where o.id is null
+      or not (o.id = any(p_order_ids))
+      or s->>'number' is distinct from o.number
+      or round(coalesce(nullif(s->>'totalTTC','')::numeric,-1),2) <> round(o.total_ttc,2)
+      or coalesce(s->'lines','null'::jsonb) is distinct from coalesce(o.source_data->'lines','null'::jsonb)
+  ) or (
+    select count(distinct s->>'id') from jsonb_array_elements(p_source_data->'orders') s
+  ) <> cardinality(p_order_ids) then
+    raise exception 'Une commande a changé depuis son affichage. Rechargez la caisse avant de facturer.' using errcode = '40001';
+  end if;
+
+  if exists (
     select 1 from public.cv_customer_invoice_orders io
     where io.order_id = any(p_order_ids)
   ) then
