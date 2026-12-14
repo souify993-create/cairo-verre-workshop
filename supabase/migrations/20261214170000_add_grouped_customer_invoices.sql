@@ -244,6 +244,17 @@ begin
     ),now(),now()
   );
 
+  for v_order in
+    select o.id, o.total_ttc
+    from public.cv_orders o
+    where o.id = any(p_order_ids)
+    order by array_position(p_order_ids,o.id)
+  loop
+    v_position := v_position + 1;
+    insert into public.cv_customer_invoice_orders(invoice_id,order_id,amount_ttc,position)
+    values(p_invoice_id,v_order.id,round(v_order.total_ttc,2),v_position);
+  end loop;
+
   insert into public.cv_document_lines(
     document_id,line_kind,label,quantity,width_mm,height_mm,unit,unit_price,line_total,position,source_data
   )
@@ -263,16 +274,7 @@ begin
   join public.cv_order_lines l on l.order_id=io.order_id
   where io.invoice_id=p_invoice_id;
 
-  for v_order in
-    select o.id, o.total_ttc
-    from public.cv_orders o
-    where o.id = any(p_order_ids)
-    order by array_position(p_order_ids,o.id)
-  loop
-    v_position := v_position + 1;
-    insert into public.cv_customer_invoice_orders(invoice_id,order_id,amount_ttc,position)
-    values(p_invoice_id,v_order.id,round(v_order.total_ttc,2),v_position);
-  end loop;
+
 
   for v_payment in select value from jsonb_array_elements(p_payments)
   loop
