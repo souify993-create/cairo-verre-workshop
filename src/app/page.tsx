@@ -372,12 +372,21 @@ export default function Home(){
  const updateSupplierInvoice=async(invoice:WorkshopStore["supplierInvoices"][number])=>{return saveWorkshop({...workshop,supplierInvoices:workshop.supplierInvoices.map(x=>x.id===invoice.id?invoice:x)});};
  const addSupplierPayment=async(invoiceId:string,payment:import("@/lib/workshop-storage").SupplierPayment)=>{try{const {error}=await createSupabaseBrowserClient().rpc("cv_add_supplier_payment",{p_invoice_id:invoiceId,p_payment:payment});if(error)throw error;window.setTimeout(()=>window.location.reload(),100);return true;}catch(error){alert("Impossible d’enregistrer le règlement fournisseur : "+(error instanceof Error?error.message:"Erreur de synchronisation."));return false;}};
  const updateOrderRecord=async(order:StoredOrder)=>saveWorkshop({...workshop,orders:workshop.orders.map(x=>x.id===order.id?order:x)});
- const updateGroupedCustomerPayment=async(paymentId:string,status:"confirmed"|"cancelled")=>{
+ const updateGroupedCustomerPayment=async(paymentId:string,action:"confirmed"|"delete")=>{
   try{
-   const {data,error}=await createSupabaseBrowserClient().from("cv_customer_invoice_payments").update({status}).eq("id",paymentId).eq("status","pending").select("id").maybeSingle();
-   if(error)throw error;
-   if(!data){alert("Ce règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");return false;}
-   setGroupedCustomerPayments(current=>current.map(payment=>payment.id===paymentId?{...payment,status}:payment));
+   const supabase=createSupabaseBrowserClient();
+   if(action==="confirmed"){
+    const {data,error}=await supabase.from("cv_customer_invoice_payments").update({status:"confirmed"}).eq("id",paymentId).eq("status","pending").select("id").maybeSingle();
+    if(error)throw error;
+    if(!data){alert("Ce règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");return false;}
+    setGroupedCustomerPayments(current=>current.map(payment=>payment.id===paymentId?{...payment,status:"confirmed"}:payment));
+   }else{
+    const {data,error}=await supabase.from("cv_customer_invoice_payments").delete().eq("id",paymentId).eq("status","pending").select("id").maybeSingle();
+    if(error)throw error;
+    if(!data){alert("Ce règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");return false;}
+    setGroupedCustomerPayments(current=>current.filter(payment=>payment.id!==paymentId));
+    setGroupedPaymentAllocations(current=>current.filter(allocation=>allocation.payment_id!==paymentId));
+   }
    return true;
   }catch(error){alert("Impossible de mettre à jour le chèque ou l’effet : "+(error instanceof Error?error.message:"Erreur de synchronisation."));return false;}
  };
