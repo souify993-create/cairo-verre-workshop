@@ -1,5 +1,5 @@
 export const LINEAR_SERVICES = ["RTC TOTAL","RCT 1 FACE","RCT 2 FACE","RCT 3 FACE","VID 6","VID 8","VID 10","VID 12","VID 14","BISAUTAGE","BP","COULLAGE VEC"] as const;
-export const AREA_SERVICES = ["COULLAGE UV","SABLAGE","ASSEMBLAGE TRANSPARANT","ASSEMBLAGE OPAL","ASSEMBLAGE OPAC","ASSEMBLAGE NOIR","DESSIN"] as const;
+export const AREA_SERVICES = ["COULLAGE UV","SABLAGE","ASSEMBLAGE TRANSPARANT","ASSEMBLAGE OPAL","ASSEMBLAGE OPAC","ASSEMBLAGE NOIR","DESSIN","GAS"] as const;
 export type ServiceLine = { name:string; unit:"ml"|"m²"; quantity:number; unitPrice:number; widthMm?:number; heightMm?:number; pieces?:number; groupId?:string };
 export type GlassLine = { label:string; widthMm:number; heightMm:number; quantity:number; pricePerM2:number; groupId?:string };
 export type AccessoryLine = { label:string; quantity:number; unitPrice:number };
