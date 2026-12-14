@@ -2,56 +2,92 @@
 import { useMemo, useState } from "react";
 import type { StoredOrder } from "@/lib/workshop";
 
-type Method = "Espèces" | "Virement" | "Chèque" | "Effet" | "Remise";
-const money = (n: number) => new Intl.NumberFormat("fr-MA", { style: "currency", currency: "MAD", maximumFractionDigits: 2 }).format(n);
-const remainingFor = (order: StoredOrder) => {
-  const paid = order.payments.filter(p => p.status !== "cancelled").reduce((s, p) => s + p.amount, 0);
-  const refunded = order.refunds.filter(r => r.status === "confirmed").reduce((s, r) => s + r.amount, 0);
-  return Math.max(0, order.totalTTC - paid + refunded);
-};
+type Method = "Espèces" | "Virement" | "Chèque" | "Effet";
+type PaymentInput = { id:string; method:Method; amount:number; date:string; reference?:string; dueDate?:string };
+type InvoiceResult = { invoiceNumber:string; invoiceDate:string; totalTTC:number } | null;
+const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
+const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
+const esc=(s:string)=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));
 
-export function CaissePaymentPanel({ orders, onRecordPayment }: {
-  orders: StoredOrder[];
-  onRecordPayment: (order: StoredOrder, amount: number, method: Method, details?: { reference: string; dueDate: string }) => Promise<boolean>;
-}) {
-  const eligible = useMemo(() => orders.filter(o => o.status === "delivered" && o.customer.trim() && remainingFor(o) > 0.009), [orders]);
-  const customers = useMemo(() => [...new Set(eligible.map(o => o.customer.trim()))].sort((a, b) => a.localeCompare(b, "fr")), [eligible]);
-  const [customer, setCustomer] = useState("");
-  const [orderId, setOrderId] = useState("");
-  const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<Method>("Espèces");
-  const [reference, setReference] = useState("");
-  const [dueDate, setDueDate] = useState("");
-  const [saving, setSaving] = useState(false);
-  const customerOrders = eligible.filter(o => o.customer.trim().toLocaleLowerCase("fr") === customer.trim().toLocaleLowerCase("fr"));
-  const selectedOrder = customerOrders.find(o => o.id === orderId) || customerOrders[0];
-  const remaining = selectedOrder ? remainingFor(selectedOrder) : 0;
-  const parsed = Number(amount);
-  const validAmount = amount.trim() !== "" && Number.isFinite(parsed) && parsed > 0 && parsed <= remaining + 0.009;
-
-  return <section className="panel">
-    <div className="panel-heading"><div><h3>Encaisser un reste client</h3><p>Choisissez le client et sa commande, puis enregistrez le montant reçu.</p></div></div>
-    {eligible.length === 0 ? <div className="empty-inline">Aucun reste à encaisser pour le moment.</div> : <>
-      <div className="form-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 14 }}>
-        <label className="field"><span>Rechercher un client par nom</span><input className="text-input" list="caisse-customer-options" value={customer} onChange={e => { setCustomer(e.target.value); setOrderId(""); setAmount(""); setReference(""); setDueDate(""); }} placeholder="Tapez le nom du client..."/><datalist id="caisse-customer-options">{customers.map(name=><option key={name} value={name}/>)}</datalist></label>
-        <label className="field"><span>Commande</span><select className="text-input" value={selectedOrder?.id || ""} onChange={e => { setOrderId(e.target.value); setAmount(""); }} disabled={!customerOrders.length}>
-          {customerOrders.map(o => <option key={o.id} value={o.id}>{o.number} · Reste {money(remainingFor(o))}</option>)}
-        </select></label>
-        <label className="field"><span>{method === "Remise" ? "Montant de la remise (DH)" : "Montant reçu (DH)"}</span><input className="text-input" type="number" min="0.01" max={remaining} step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Ex. 500"/></label>
-        <label className="field"><span>Mode de paiement</span><select className="text-input" value={method} onChange={e => setMethod(e.target.value as Method)}>
-          <option>Espèces</option><option>Virement</option><option>Chèque</option><option>Effet</option><option>Remise</option>
-        </select></label>
-        {(method === "Chèque" || method === "Effet") && <><label className="field"><span>Numéro du chèque / effet</span><input className="text-input" value={reference} onChange={e => setReference(e.target.value)} placeholder="Référence obligatoire"/></label><label className="field"><span>Date d’échéance</span><input className="text-input" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)}/></label></>}
-      </div>
-      {selectedOrder && <div className="summary-line" style={{ marginTop: 14 }}><span>Reste à payer · {selectedOrder.number}</span><strong>{money(remaining)}</strong></div>}
-      <div className="draft-actions" style={{ marginTop: 14 }}><button className="add-btn" disabled={!selectedOrder || !validAmount || saving || ((method === "Chèque" || method === "Effet") && (!reference.trim() || !dueDate))} onClick={async () => {
-        if (!selectedOrder || !validAmount) return;
-        setSaving(true);
-        try { if (await onRecordPayment(selectedOrder, parsed, method, (method === "Chèque" || method === "Effet") ? { reference: reference.trim(), dueDate } : undefined)) { setAmount(""); setReference(""); setDueDate(""); } }
-        finally { setSaving(false); }
-      }}>{saving ? "Enregistrement…" : method === "Remise" ? "Enregistrer la remise" : "Enregistrer l'encaissement"}</button></div>
-      {(method === "Chèque" || method === "Effet") && <p className="local-note">Le chèque ou l’effet sera enregistré dans le suivi, planifié au Journalier à sa date d’échéance et restera en attente jusqu’à sa régularisation.</p>}
-      {method === "Remise" && <p className="local-note">Saisissez uniquement le montant que le propriétaire décide d’abandonner. Enregistrez d’abord le montant réellement reçu en espèces ou par virement, puis la remise : celle-ci sera comptabilisée comme une Sortie dans le journal de caisse.</p>}
-    </>}
-  </section>;
+export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:StoredOrder[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:PaymentInput[])=>Promise<InvoiceResult>}){
+ const eligible=useMemo(()=>orders.filter(o=>o.status==="delivered"&&o.customer.trim()&&o.totalTTC>0&&o.payments.every(p=>p.status==="cancelled")&&o.refunds.length===0),[orders]);
+ const customers=useMemo(()=>[...new Set(eligible.map(o=>o.customer.trim()))].sort((a,b)=>a.localeCompare(b,"fr")),[eligible]);
+ const [customer,setCustomer]=useState("");
+ const [selectedIds,setSelectedIds]=useState<string[]>([]);
+ const [method1,setMethod1]=useState<Method>("Espèces");
+ const [amount1,setAmount1]=useState("");
+ const [date1,setDate1]=useState(today);
+ const [reference1,setReference1]=useState("");
+ const [dueDate1,setDueDate1]=useState("");
+ const [useSecond,setUseSecond]=useState(false);
+ const [method2,setMethod2]=useState<Method>("Chèque");
+ const [amount2,setAmount2]=useState("");
+ const [date2,setDate2]=useState(today);
+ const [reference2,setReference2]=useState("");
+ const [dueDate2,setDueDate2]=useState("");
+ const [saving,setSaving]=useState(false);
+ const customerOrders=eligible.filter(o=>o.customer.trim().toLocaleLowerCase("fr")===customer.trim().toLocaleLowerCase("fr"));
+ const selectedOrders=customerOrders.filter(o=>selectedIds.includes(o.id));
+ const total=Math.round(selectedOrders.reduce((s,o)=>s+o.totalTTC,0)*100)/100;
+ const parsed1=Number(amount1),parsed2=Number(amount2);
+ const valid1=amount1.trim()!==""&&Number.isFinite(parsed1)&&parsed1>0;
+ const valid2=!useSecond||(amount2.trim()!==""&&Number.isFinite(parsed2)&&parsed2>0);
+ const exact=valid1&&valid2&&Math.round((parsed1+(useSecond?parsed2:0))*100)===Math.round(total*100);
+ const instrument1=method1==="Chèque"||method1==="Effet",instrument2=method2==="Chèque"||method2==="Effet";
+ const instrumentValid=(!instrument1||(reference1.trim()&&dueDate1))&&(!useSecond||!instrument2||(reference2.trim()&&dueDate2));
+ const resetSelection=(name:string)=>{setCustomer(name);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");};
+ const toggleOrder=(id:string)=>{setSelectedIds(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);setAmount1("");setAmount2("");};
+ const printInvoice=(result:NonNullable<InvoiceResult>,chosen:StoredOrder[],payments:PaymentInput[])=>{
+  const w=window.open("","_blank","width=900,height=750");
+  if(!w){alert("Autorisez les fenêtres contextuelles pour imprimer la facture.");return;}
+  const rows=chosen.flatMap(o=>[
+   ...o.lines.glass.map(g=>({label:g.label||"Vitrage",detail:(g.widthMm/1000).toFixed(2)+" × "+(g.heightMm/1000).toFixed(2)+" m",qty:String(g.quantity),unit:"m²",amount:g.widthMm*g.heightMm/1000000*g.quantity*g.pricePerM2})),
+   ...o.lines.services.map(s=>({label:s.name,detail:"Commande "+o.number,qty:String(s.quantity),unit:s.unit,amount:s.quantity*s.unitPrice})),
+   ...o.lines.accessories.map(a=>({label:a.label,detail:"Commande "+o.number,qty:String(a.quantity),unit:"unité",amount:a.quantity*a.unitPrice}))
+  ]);
+  const rowsHtml=rows.map(r=>"<tr><td>"+esc(r.label)+"</td><td>"+esc(r.detail)+"</td><td class='num'>"+esc(r.qty)+" "+esc(r.unit)+"</td><td class='num'>"+money(r.amount)+"</td></tr>").join("");
+  const orderHtml=chosen.map(o=>"<tr><td>"+esc(o.number)+"</td><td>"+esc(o.createdAt.slice(0,10))+"</td><td class='num'>"+money(o.totalTTC)+"</td></tr>").join("");
+  const paymentHtml=payments.map(p=>"<tr><td>"+esc(p.method)+"</td><td>"+esc(p.reference||"—")+"</td><td>"+esc(p.date)+(p.dueDate?" · Échéance "+esc(p.dueDate):"")+"</td><td class='num'>"+money(p.amount)+"</td></tr>").join("");
+  w.document.write("<!doctype html><html lang='fr'><head><meta charset='utf-8'><title>Facture "+esc(result.invoiceNumber)+"</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:12px Arial;color:#17324f}.head{display:flex;justify-content:space-between;border-bottom:3px solid #2563a6;padding-bottom:14px}.brand{font-size:23px;font-weight:800;color:#174b80}.muted{color:#66798c;font-size:11px}.title{text-align:right}.title h1{margin:0;color:#174b80;font-size:25px}h3{font-size:13px;color:#174b80;margin:22px 0 8px}table{width:100%;border-collapse:collapse;margin:8px 0 14px}th,td{padding:8px;border:1px solid #d8e2eb;text-align:left}th{background:#eef5fc;color:#174b80}.num{text-align:right}.total{text-align:right;font-size:20px;font-weight:800;margin:18px 0;color:#174b80}.foot{margin-top:30px;border-top:1px solid #d8e2eb;padding-top:12px;text-align:center;color:#66798c;font-size:10px}@media print{button{display:none}}</style></head><body><header class='head'><div><div class='brand'>CAIRO VERRE</div><div class='muted'>VITRERIE · MIROITERIE<br>72, Lotissement Al Wiam, Rdc - Mediouna</div></div><div class='title'><h1>FACTURE</h1><strong>"+esc(result.invoiceNumber)+"</strong><div>"+esc(result.invoiceDate)+"</div></div></header><h3>CLIENT</h3><strong>"+esc(chosen[0]?.customer||"")+"</strong><h3>COMMANDES REGROUPÉES</h3><table><thead><tr><th>N° commande</th><th>Date</th><th class='num'>Montant</th></tr></thead><tbody>"+orderHtml+"</tbody></table><h3>DÉTAIL DES PRESTATIONS ET ARTICLES</h3><table><thead><tr><th>Désignation</th><th>Détail</th><th class='num'>Quantité</th><th class='num'>Montant</th></tr></thead><tbody>"+rowsHtml+"</tbody></table><h3>RÈGLEMENT</h3><table><thead><tr><th>Moyen</th><th>Référence</th><th>Date</th><th class='num'>Montant</th></tr></thead><tbody>"+paymentHtml+"</tbody></table><div class='total'>TOTAL TTC : "+money(result.totalTTC)+"</div><div class='foot'>Cairo Verre · Facture client · "+esc(result.invoiceNumber)+"</div><script>window.onload=()=>window.print()<\/script></body></html>");
+  w.document.close();
+ };
+ return <section className="panel">
+  <div className="panel-heading"><div><h3>Facturer et encaisser</h3><p>Sélectionnez une ou plusieurs commandes non facturées du même client. La facture est créée au moment du règlement.</p></div></div>
+  {!eligible.length?<div className="empty-inline">Aucune commande livrée et non facturée n’est disponible. Les commandes ayant déjà un règlement historique sont exclues.</div>:<>
+   <div className="form-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}>
+    <label className="field"><span>Client</span><select className="text-input" value={customer} onChange={e=>resetSelection(e.target.value)}><option value="">Choisir un client</option>{customers.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+   </div>
+   {customerOrders.length>0&&<div style={{marginTop:16}}>
+    <div className="panel-heading"><div><h3>Commandes disponibles</h3><p>Cochez les commandes à réunir dans la même facture.</p></div><strong>{selectedIds.length} sélectionnée(s)</strong></div>
+    <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr><th></th><th>Commande</th><th>Date</th><th style={{textAlign:"right"}}>Total TTC</th></tr></thead><tbody>{customerOrders.map(o=><tr key={o.id} style={{borderTop:"1px solid #e7ecee"}}><td><input type="checkbox" checked={selectedIds.includes(o.id)} onChange={()=>toggleOrder(o.id)}/></td><td><strong>{o.number}</strong></td><td>{o.createdAt.slice(0,10)}</td><td style={{textAlign:"right"}}>{money(o.totalTTC)}</td></tr>)}</tbody></table></div>
+   </div>}
+   {selectedOrders.length>0&&<div style={{marginTop:18}}>
+    <div className="summary-line"><span>Total de la facture · {selectedOrders.length} commande(s)</span><strong>{money(total)}</strong></div>
+    <div className="form-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:14,marginTop:14}}>
+     <label className="field"><span>Premier moyen de paiement</span><select className="text-input" value={method1} onChange={e=>setMethod1(e.target.value as Method)}><option>Espèces</option><option>Virement</option><option>Chèque</option><option>Effet</option></select></label>
+     <label className="field"><span>Montant (DH)</span><input className="text-input" type="number" min="0.01" step="0.01" value={amount1} onChange={e=>setAmount1(e.target.value)} placeholder={money(total)}/></label>
+     <label className="field"><span>Date</span><input className="text-input" type="date" value={date1} onChange={e=>setDate1(e.target.value)}/></label>
+     {instrument1&&<><label className="field"><span>Référence du {method1}</span><input className="text-input" value={reference1} onChange={e=>setReference1(e.target.value)}/></label><label className="field"><span>Échéance</span><input className="text-input" type="date" value={dueDate1} onChange={e=>setDueDate1(e.target.value)}/></label></>}
+    </div>
+    <label className="field" style={{display:"flex",alignItems:"center",gap:9,marginTop:16}}><input type="checkbox" checked={useSecond} onChange={e=>{setUseSecond(e.target.checked);setAmount2("");setReference2("");setDueDate2("");}}/> Ajouter un deuxième moyen de paiement</label>
+    {useSecond&&<div className="form-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:14,marginTop:12}}>
+     <label className="field"><span>Deuxième moyen</span><select className="text-input" value={method2} onChange={e=>setMethod2(e.target.value as Method)}><option>Espèces</option><option>Virement</option><option>Chèque</option><option>Effet</option></select></label>
+     <label className="field"><span>Montant (DH)</span><input className="text-input" type="number" min="0.01" step="0.01" value={amount2} onChange={e=>setAmount2(e.target.value)}/></label>
+     <label className="field"><span>Date</span><input className="text-input" type="date" value={date2} onChange={e=>setDate2(e.target.value)}/></label>
+     {instrument2&&<><label className="field"><span>Référence du {method2}</span><input className="text-input" value={reference2} onChange={e=>setReference2(e.target.value)}/></label><label className="field"><span>Échéance</span><input className="text-input" type="date" value={dueDate2} onChange={e=>setDueDate2(e.target.value)}/></label></>}
+    </div>}
+    <div className="summary-line" style={{marginTop:16}}><span>Total des moyens de paiement</span><strong style={{color:exact?"#167b55":"#b84d45"}}>{money((Number.isFinite(parsed1)?parsed1:0)+(useSecond&&Number.isFinite(parsed2)?parsed2:0))}</strong></div>
+    {!exact&&<p className="local-note">Le total des paiements doit être exactement égal au total TTC de la facture, au centime près.</p>}
+    <div className="draft-actions" style={{marginTop:16}}><button className="add-btn" disabled={saving||!selectedOrders.length||!exact||!instrumentValid||!date1||(useSecond&&!date2)} onClick={async()=>{
+      if(saving||!exact||!instrumentValid)return;
+      const payments:PaymentInput[]=[{id:crypto.randomUUID(),method:method1,amount:Math.round(parsed1*100)/100,date:date1,...(instrument1?{reference:reference1.trim(),dueDate:dueDate1}:{})},...(useSecond?[{id:crypto.randomUUID(),method:method2,amount:Math.round(parsed2*100)/100,date:date2,...(instrument2?{reference:reference2.trim(),dueDate:dueDate2}:{})}]:[])];
+      setSaving(true);
+      try{
+       const result=await onCreateGroupedInvoice(selectedOrders,payments);
+       if(result){printInvoice(result,selectedOrders,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
+      }finally{setSaving(false);}
+    }}>{saving?"Création de la facture…":"Créer la facture et encaisser"}</button></div>
+   </div>}
+  </>}
+ </section>;
 }
