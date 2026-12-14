@@ -1,6 +1,9 @@
 name: Deploy Cairo Verre to Cloudflare Workers
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/caisse-facture-groupee
 
 permissions:
   contents: read
