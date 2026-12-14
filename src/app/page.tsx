@@ -31,6 +31,9 @@ import { IndependentInvoicePanel } from "@/components/independent-invoice-panel"
 const DEMO_MODE = false;
 const nav=[{label:"Calcul",icon:Calculator},{label:"List commandes",icon:ClipboardList},{label:"La caisse",icon:Wallet},{label:"Journalier",icon:FileText},{label:"Chèque et effet",icon:ClipboardList},{label:"Clients & fournisseurs",icon:Users},{label:"Achat",icon:Package},{label:"Personnel",icon:Users},{label:"Stock",icon:Package},{label:"Dépense",icon:Wallet},{label:"Facture indépendante",icon:FileText}];
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
+type GroupedCustomerInvoicePayment = {id:string;invoiceId:string;invoiceNumber:string;customer:string;method:"Espèces"|"Virement"|"Chèque"|"Effet";amount:number;status:"pending"|"confirmed"|"cancelled";date:string;dueDate?:string;reference?:string};
+type GroupedCustomerInvoiceRow = {id:string;invoice_number:string;customer_name:string;invoice_date:string;total_ttc:number};
+type GroupedPaymentAllocation = {payment_id:string;invoice_id:string;order_id:string;amount:number};
 function serviceCode(name:string){const key=name.trim().toLocaleUpperCase("fr");if(key==="RTC TOTAL")return {main:"REC",sub:"T"};if(key.startsWith("RCT "))return {main:"REC",sub:key.includes("1 FACE")?"1F":key.includes("2 FACE")?"2F":"3F"};if(key==="BISAUTAGE")return {main:"BIS",sub:""};if(key==="BP")return {main:"BP",sub:""};if(key.startsWith("VID "))return {main:"VID",sub:key.replace("VID ","")};if(key.startsWith("COULLAGE "))return {main:"COU",sub:key.replace("COULLAGE ","")};if(key.startsWith("ASSEMBLAGE "))return {main:"ASS",sub:key.replace("ASSEMBLAGE ","").slice(0,4)};if(key==="SABLAGE")return {main:"SAB",sub:""};if(key==="DESSIN")return {main:"DES",sub:""};return {main:key.slice(0,3),sub:""};}
 const remainingConfirmed=(order:StoredOrder)=>Math.max(0,order.totalTTC-order.payments.filter(p=>p.status==="confirmed").reduce((sum,p)=>sum+p.amount,0)+order.refunds.filter(r=>r.status==="confirmed").reduce((sum,r)=>sum+r.amount,0));
 function normalizeOrderNumbers(drafts: Draft[], orders: StoredOrder[]) {
@@ -92,6 +95,35 @@ export default function Home(){
  const [initialChequeReference,setInitialChequeReference]=useState("");
  const [initialChequeDueDate,setInitialChequeDueDate]=useState("");
  const [workshop,setWorkshop]=useState<WorkshopStore>({version:1,orders:[],accessoryPurchases:[],supplierInvoices:[],expenses:[],employees:[],payrollWeeks:[],customers:[],independentInvoices:[]});
+ const [groupedCustomerInvoices,setGroupedCustomerInvoices]=useState<GroupedCustomerInvoiceRow[]>([]);
+ const [groupedCustomerPayments,setGroupedCustomerPayments]=useState<GroupedCustomerInvoicePayment[]>([]);
+ const [groupedPaymentAllocations,setGroupedPaymentAllocations]=useState<GroupedPaymentAllocation[]>([]);
+ useEffect(()=>{
+  if(!isAdmin||!cloudReady||DEMO_MODE)return;
+  let active=true;
+  const loadGroupedInvoices=async()=>{
+   const supabase=createSupabaseBrowserClient();
+   const [invoiceResult,paymentResult,allocationResult]=await Promise.all([
+    supabase.from("cv_customer_invoices").select("id,invoice_number,customer_name,invoice_date,total_ttc"),
+    supabase.from("cv_customer_invoice_payments").select("id,invoice_id,method,amount,status,payment_date,due_date,reference"),
+    supabase.from("cv_customer_invoice_payment_allocations").select("payment_id,invoice_id,order_id,amount")
+   ]);
+   if(invoiceResult.error)throw invoiceResult.error;
+   if(paymentResult.error)throw paymentResult.error;
+   if(allocationResult.error)throw allocationResult.error;
+   if(!active)return;
+   const invoiceRows=(invoiceResult.data||[]) as GroupedCustomerInvoiceRow[];
+   const invoiceMap=new Map(invoiceRows.map(invoice=>[invoice.id,invoice]));
+   setGroupedCustomerInvoices(invoiceRows);
+   setGroupedCustomerPayments((paymentResult.data||[]).flatMap((payment:any)=>{
+    const invoice=invoiceMap.get(String(payment.invoice_id));if(!invoice)return[];
+    return [{id:String(payment.id),invoiceId:String(payment.invoice_id),invoiceNumber:invoice.invoice_number,customer:invoice.customer_name,method:payment.method as GroupedCustomerInvoicePayment["method"],amount:Number(payment.amount),status:payment.status as GroupedCustomerInvoicePayment["status"],date:String(payment.payment_date),...(payment.due_date?{dueDate:String(payment.due_date)}:{}),...(payment.reference?{reference:String(payment.reference)}:{})}];
+   }));
+   setGroupedPaymentAllocations((allocationResult.data||[]).map((row:any)=>({payment_id:String(row.payment_id),invoice_id:String(row.invoice_id),order_id:String(row.order_id),amount:Number(row.amount)})));
+  };
+  void loadGroupedInvoices().catch(()=>{if(active){setGroupedCustomerInvoices([]);setGroupedCustomerPayments([]);setGroupedPaymentAllocations([]);}});
+  return()=>{active=false;};
+ },[isAdmin,cloudReady]);
  const ledger=useMemo(()=>deriveLedger(workshop.orders,workshop.accessoryPurchases,workshop.supplierInvoices),[workshop]);
  const cashMovements=useMemo(()=>[...ledger.cashMovements,...derivePayrollCashMovements(workshop.payrollWeeks||[],workshop.employees||[])],[ledger,workshop.payrollWeeks,workshop.employees]);
 
