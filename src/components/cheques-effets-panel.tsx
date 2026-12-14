@@ -4,7 +4,7 @@ import type { StoredOrder } from "@/lib/workshop";
 import type { SupplierInvoice } from "@/lib/workshop-storage";
 
 type Kind = "Chèque" | "Effet";
-type GroupedCustomerPaymentRow = {id:string;invoiceId:string;invoiceNumber:string;customer:string;method:Kind;reference?:string;amount:number;date:string;dueDate?:string;status:"pending"|"confirmed"|"cancelled"};
+type GroupedCustomerPaymentRow = {id:string;invoiceId:string;invoiceNumber:string;customer:string;method:string;reference?:string;amount:number;date:string;dueDate?:string;status:"pending"|"confirmed"|"cancelled"};
 type Filter = "Tous" | "Clients" | "Fournisseurs" | "Archive";
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const dateLabel=(d?:string)=>d?new Date(d+"T12:00:00").toLocaleDateString("fr-FR"):"—";
@@ -16,7 +16,7 @@ export function ChequesEffetsPanel({orders,invoices,onUpdateOrder,onUpdateInvoic
  const rows=useMemo(()=>{
   const customerRows=orders.flatMap(order=>order.payments.filter(p=>p.method==="Chèque"||p.method==="Effet").map(p=>({id:p.id,ownerId:order.id,owner:order.customer,document:order.number,kind:p.method as Kind,reference:p.reference||"—",amount:p.amount,registered:p.date,due:p.dueDate||p.date,state:p.status==="confirmed"?"Réglé":p.status==="cancelled"?"Supprimé":"En attente",side:"Clients" as const,source:"order" as const})));
   const supplierRows=invoices.flatMap(invoice=>(invoice.payments||[]).filter(p=>p.method==="Chèque"||p.method==="Effet").map(p=>({id:p.id,ownerId:invoice.id,owner:invoice.supplier,document:invoice.invoiceNumber,kind:p.method as Kind,reference:p.reference||invoice.chequeNumber||"—",amount:p.amount,registered:p.date,due:p.dueDate||invoice.chequeDate||p.date,state:p.status==="confirmed"?"Réglé":p.status==="cancelled"?"Supprimé":"En attente",side:"Fournisseurs" as const,source:"supplier" as const})));
-  const groupedRows=groupedCustomerPayments.filter(p=>p.method==="Chèque"||p.method==="Effet").map(p=>({id:p.id,ownerId:p.invoiceId,owner:p.customer,document:p.invoiceNumber,kind:p.method,reference:p.reference||"—",amount:p.amount,registered:p.date,due:p.dueDate||p.date,state:p.status==="confirmed"?"Réglé":p.status==="cancelled"?"Supprimé":"En attente",side:"Clients" as const,source:"grouped" as const}));
+  const groupedRows=groupedCustomerPayments.filter(p=>p.method==="Chèque"||p.method==="Effet").map(p=>({id:p.id,ownerId:p.invoiceId,owner:p.customer,document:p.invoiceNumber,kind:p.method as Kind,reference:p.reference||"—",amount:p.amount,registered:p.date,due:p.dueDate||p.date,state:p.status==="confirmed"?"Réglé":p.status==="cancelled"?"Supprimé":"En attente",side:"Clients" as const,source:"grouped" as const}));
   return [...customerRows,...supplierRows,...groupedRows];
  },[orders,invoices,groupedCustomerPayments]);
  const [confirmRow,setConfirmRow]=useState<(typeof rows)[number]|null>(null);
