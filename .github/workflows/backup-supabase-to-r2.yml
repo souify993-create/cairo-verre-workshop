@@ -156,10 +156,34 @@ jobs:
           -- The PostgreSQL test image creates public by default; let pg_restore recreate it from the dump.
           DROP SCHEMA public CASCADE;
           SQL
-          pg_restore --no-owner --no-acl --exit-on-error \
-            --dbname="postgresql://postgres:restore-test-only@localhost:5432/restore_test" \
-            "$RESTORE_FILE"
-          psql "postgresql://postgres:restore-test-only@localhost:5432/restore_test" \
+          RESTORE_DB="postgresql://postgres:restore-test-only@localhost:5432/restore_test"
+          # Restore definitions and rows first; Supabase Auth is intentionally not part of the public-only dump.
+          pg_restore --no-owner --no-acl --exit-on-error --section=pre-data \
+            --dbname="$RESTORE_DB" "$RESTORE_FILE"
+          pg_restore --no-owner --no-acl --exit-on-error --section=data \
+            --dbname="$RESTORE_DB" "$RESTORE_FILE"
+          # Seed isolated auth.users with UUIDs referenced by public tables, so Auth foreign keys can be restored.
+          psql "$RESTORE_DB" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $seed_auth$
+          DECLARE
+            item record;
+          BEGIN
+            FOR item IN
+              SELECT table_schema, table_name, column_name
+              FROM information_schema.columns
+              WHERE table_schema = 'public' AND udt_name = 'uuid'
+            LOOP
+              EXECUTE format(
+                'INSERT INTO auth.users (id) SELECT DISTINCT %I FROM %I.%I WHERE %I IS NOT NULL ON CONFLICT (id) DO NOTHING',
+                item.column_name, item.table_schema, item.table_name, item.column_name
+              );
+            END LOOP;
+          END
+          $seed_auth$;
+          SQL
+          pg_restore --no-owner --no-acl --exit-on-error --section=post-data \
+            --dbname="$RESTORE_DB" "$RESTORE_FILE"
+          psql "$RESTORE_DB" \
             -v ON_ERROR_STOP=1 -Atc \
             "SELECT 'restored_customers=' || count(*) FROM public.cv_customers; SELECT 'restored_suppliers=' || count(*) FROM public.cv_suppliers; SELECT 'restored_orders=' || count(*) FROM public.cv_orders;"
 
