@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createSupabaseBrowserClient } from "@/lib/supabase";
 import type { StoredOrder } from "@/lib/workshop";
 
 type Method = "Espèces" | "Virement" | "Chèque" | "Effet";
@@ -10,7 +11,11 @@ const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+
 const esc=(s:string)=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));
 
 export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:StoredOrder[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>Promise<InvoiceResult>}){
- const eligible=useMemo(()=>orders.filter(o=>o.status==="delivered"&&o.customer.trim()&&o.totalTTC>0&&o.payments.every(p=>p.status==="cancelled")&&o.refunds.length===0),[orders]);
+ const [invoiceLinksReady,setInvoiceLinksReady]=useState(false);
+ const [invoiceLinksError,setInvoiceLinksError]=useState(false);
+ const [invoicedOrderIds,setInvoicedOrderIds]=useState<string[]>([]);
+ useEffect(()=>{let active=true;void (async()=>{try{const {data,error}=await createSupabaseBrowserClient().from("cv_customer_invoice_orders").select("order_id");if(error)throw error;if(active){setInvoicedOrderIds((data||[]).map(row=>String(row.order_id)));setInvoiceLinksReady(true);}}catch{if(active)setInvoiceLinksError(true);}})();return()=>{active=false;};},[]);
+ const eligible=useMemo(()=>invoiceLinksReady?orders.filter(o=>o.status==="delivered"&&o.customer.trim()&&o.totalTTC>0&&o.payments.every(p=>p.status==="cancelled")&&o.refunds.length===0&&!invoicedOrderIds.includes(o.id)):[],[orders,invoiceLinksReady,invoicedOrderIds]);
  const customers=useMemo(()=>[...new Set(eligible.map(o=>o.customer.trim()))].sort((a,b)=>a.localeCompare(b,"fr")),[eligible]);
  const [customer,setCustomer]=useState("");
  const [selectedIds,setSelectedIds]=useState<string[]>([]);
@@ -53,7 +58,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:Store
  };
  return <section className="panel">
   <div className="panel-heading"><div><h3>Facturer et encaisser</h3><p>Sélectionnez une ou plusieurs commandes non facturées du même client. La facture est créée au moment du règlement.</p></div></div>
-  {!eligible.length?<div className="empty-inline">Aucune commande livrée et non facturée n’est disponible. Les commandes ayant déjà un règlement historique sont exclues.</div>:<>
+  {!invoiceLinksReady?<div className="empty-inline">{invoiceLinksError?"La facturation regroupée n’est pas encore activée sur la base de données.":"Vérification des commandes déjà facturées…"}</div>:!eligible.length?<div className="empty-inline">Aucune commande livrée et non facturée n’est disponible. Les commandes ayant déjà un règlement historique sont exclues.</div>:<>
    <div className="form-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}>
     <label className="field"><span>Client</span><select className="text-input" value={customer} onChange={e=>resetSelection(e.target.value)}><option value="">Choisir un client</option>{customers.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
    </div>
@@ -84,7 +89,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:Store
       setSaving(true);
       try{
        const result=await onCreateGroupedInvoice(selectedOrders,payments);
-       if(result){printInvoice(result,selectedOrders,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
+       if(result){setInvoicedOrderIds(ids=>[...ids,...selectedOrders.map(order=>order.id)]);printInvoice(result,selectedOrders,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
       }finally{setSaving(false);}
     }}>{saving?"Création de la facture…":"Créer la facture et encaisser"}</button></div>
    </div>}
