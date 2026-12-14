@@ -10,11 +10,11 @@ const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const esc=(s:string)=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));
 
-export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:StoredOrder[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>Promise<InvoiceResult>}){
+export function CaissePaymentPanel({orders,onCreateGroupedInvoice,onInvoicedOrderIdsChange}:{orders:StoredOrder[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>Promise<InvoiceResult>;onInvoicedOrderIdsChange?:(ids:string[])=>void}){
  const [invoiceLinksReady,setInvoiceLinksReady]=useState(false);
  const [invoiceLinksError,setInvoiceLinksError]=useState(false);
  const [invoicedOrderIds,setInvoicedOrderIds]=useState<string[]>([]);
- useEffect(()=>{let active=true;void (async()=>{try{const {data,error}=await createSupabaseBrowserClient().from("cv_customer_invoice_orders").select("order_id");if(error)throw error;if(active){setInvoicedOrderIds((data||[]).map(row=>String(row.order_id)));setInvoiceLinksReady(true);}}catch{if(active)setInvoiceLinksError(true);}})();return()=>{active=false;};},[]);
+ useEffect(()=>{let active=true;void (async()=>{try{const {data,error}=await createSupabaseBrowserClient().from("cv_customer_invoice_orders").select("order_id");if(error)throw error;if(active){const ids=(data||[]).map(row=>String(row.order_id));setInvoicedOrderIds(ids);onInvoicedOrderIdsChange?.(ids);setInvoiceLinksReady(true);}}catch{if(active)setInvoiceLinksError(true);}})();return()=>{active=false;};},[onInvoicedOrderIdsChange]);
  const eligible=useMemo(()=>invoiceLinksReady?orders.filter(o=>o.status==="delivered"&&o.customer.trim()&&o.totalTTC>0&&o.payments.every(p=>p.status==="cancelled")&&o.refunds.length===0&&!invoicedOrderIds.includes(o.id)):[],[orders,invoiceLinksReady,invoicedOrderIds]);
  const customers=useMemo(()=>[...new Set(eligible.map(o=>o.customer.trim()))].sort((a,b)=>a.localeCompare(b,"fr")),[eligible]);
  const [customer,setCustomer]=useState("");
@@ -89,7 +89,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:Store
       setSaving(true);
       try{
        const result=await onCreateGroupedInvoice(selectedOrders,payments);
-       if(result){setInvoicedOrderIds(ids=>[...ids,...selectedOrders.map(order=>order.id)]);printInvoice(printWindow,result,selectedOrders,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
+       if(result){setInvoicedOrderIds(ids=>[...ids,...selectedOrders.map(order=>order.id)]);onInvoicedOrderIdsChange?.([...invoicedOrderIds,...selectedOrders.map(order=>order.id)]);printInvoice(printWindow,result,selectedOrders,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
        else printWindow.close();
       }catch(error){printWindow.close();throw error;}
       finally{setSaving(false);}
