@@ -488,7 +488,7 @@ begin
   end if;
 
   if coalesce(trim(p_payment_id),'') = ''
-     or p_action not in ('confirmed','delete') then
+     or coalesce(p_action,'') not in ('confirmed','delete') then
     raise exception 'Action de règlement invalide' using errcode = '22023';
   end if;
 
