@@ -180,7 +180,7 @@ begin
     raise exception 'Une commande sélectionnée contient déjà un règlement ou un remboursement' using errcode = '23505';
   end if;
 
-  select round(sum(o.total_ttc),2), min(o.customer_name)
+  select sum(round(o.total_ttc,2)), min(o.customer_name)
     into v_total, v_customer
   from public.cv_orders o
   where o.id = any(p_order_ids);
