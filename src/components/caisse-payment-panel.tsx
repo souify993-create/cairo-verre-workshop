@@ -14,7 +14,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice,onInvoicedOrde
  const [invoiceLinksReady,setInvoiceLinksReady]=useState(false);
  const [invoiceLinksError,setInvoiceLinksError]=useState(false);
  const [invoicedOrderIds,setInvoicedOrderIds]=useState<string[]>([]);
- useEffect(()=>{let active=true;void (async()=>{try{const {data,error}=await createSupabaseBrowserClient().from("cv_customer_invoice_orders").select("order_id");if(error)throw error;if(active){const ids=(data||[]).map(row=>String(row.order_id));setInvoicedOrderIds(ids);onInvoicedOrderIdsChange?.(ids);setInvoiceLinksReady(true);}}catch{if(active)setInvoiceLinksError(true);}})();return()=>{active=false;};},[onInvoicedOrderIdsChange]);
+ useEffect(()=>{let active=true;void (async()=>{try{const {data,error}=await createSupabaseBrowserClient().rpc("cv_list_grouped_invoice_order_ids");if(error)throw error;if(active){const first=Array.isArray(data)?data[0]:data;const ids=Array.isArray(first?.order_ids)?first.order_ids.map((id:string)=>String(id)):[];setInvoicedOrderIds(ids);onInvoicedOrderIdsChange?.(ids);setInvoiceLinksReady(true);}}catch{if(active)setInvoiceLinksError(true);}})();return()=>{active=false;};},[onInvoicedOrderIdsChange]);
  const eligible=useMemo(()=>invoiceLinksReady?orders.filter(o=>o.status==="delivered"&&o.customer.trim()&&o.totalTTC>0&&o.payments.every(p=>p.status==="cancelled")&&o.refunds.length===0&&!invoicedOrderIds.includes(o.id)):[],[orders,invoiceLinksReady,invoicedOrderIds]);
  const customers=useMemo(()=>[...new Set(eligible.map(o=>o.customer.trim()))].sort((a,b)=>a.localeCompare(b,"fr")),[eligible]);
  const [customer,setCustomer]=useState("");
