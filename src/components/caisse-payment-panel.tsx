@@ -11,7 +11,7 @@ const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const esc=(s:string)=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));
 
-export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCreateGroupedInvoice,onInvoicedOrderIdsChange}:{orders:StoredOrder[];invoices?:GroupedInvoiceHistoryRow[];invoicePayments?:GroupedInvoicePaymentInput[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>Promise<InvoiceResult>;onInvoicedOrderIdsChange?:(ids:string[])=>void}){
+export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCreateGroupedInvoice,onInvoicedOrderIdsChange}:{orders:StoredOrder[];invoices?:GroupedInvoiceHistoryRow[];invoicePayments?:(GroupedInvoicePaymentInput&{invoiceId:string})[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>Promise<InvoiceResult>;onInvoicedOrderIdsChange?:(ids:string[])=>void}){
  const [invoiceLinksReady,setInvoiceLinksReady]=useState(false);
  const [invoiceLinksError,setInvoiceLinksError]=useState(false);
  const [invoicedOrderIds,setInvoicedOrderIds]=useState<string[]>([]);
