@@ -33,7 +33,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice,onInvoicedOrde
  const [saving,setSaving]=useState(false);
  const customerOrders=eligible.filter(o=>o.customer.trim().toLocaleLowerCase("fr")===customer.trim().toLocaleLowerCase("fr"));
  const selectedOrders=customerOrders.filter(o=>selectedIds.includes(o.id));
- const total=Math.round(selectedOrders.reduce((s,o)=>s+o.totalTTC,0)*100)/100;
+ const total=selectedOrders.reduce((sum,o)=>sum+Math.round(o.totalTTC*100)/100,0);
  const parsed1=Number(amount1),parsed2=Number(amount2);
  const valid1=amount1.trim()!==""&&Number.isFinite(parsed1)&&parsed1>0;
  const valid2=!useSecond||(amount2.trim()!==""&&Number.isFinite(parsed2)&&parsed2>0);
