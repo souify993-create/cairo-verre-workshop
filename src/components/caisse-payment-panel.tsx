@@ -52,7 +52,7 @@ export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCrea
  const printInvoice=(w:Window,result:NonNullable<InvoiceResult>,chosen:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>{
   const rows=chosen.flatMap(o=>[
    ...o.lines.glass.map(g=>({label:g.label||"Vitrage",detail:(g.widthMm/1000).toFixed(2)+" × "+(g.heightMm/1000).toFixed(2)+" m",qty:String(g.quantity),unit:"m²",amount:g.widthMm*g.heightMm/1000000*g.quantity*g.pricePerM2})),
-   ...o.lines.services.map(s=>({label:s.name,detail:"Commande "+o.number,qty:String(s.quantity),unit:s.unit,amount:s.quantity*s.unitPrice})),
+   ...o.lines.services.map(s=>({label:s.name,detail:"Commande "+o.number,qty:(Math.round(Number(s.quantity)*1000)/1000).toLocaleString("fr-MA",{maximumFractionDigits:3}),unit:s.unit,amount:s.quantity*s.unitPrice})),
    ...o.lines.accessories.map(a=>({label:a.label,detail:"Commande "+o.number,qty:String(a.quantity),unit:"unité",amount:a.quantity*a.unitPrice}))
   ]);
   const rowsHtml=rows.map(r=>"<tr><td>"+esc(r.label)+"</td><td>"+esc(r.detail)+"</td><td class='num'>"+esc(r.qty)+" "+esc(r.unit)+"</td><td class='num'>"+money(r.amount)+"</td></tr>").join("");
