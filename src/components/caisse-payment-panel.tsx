@@ -37,7 +37,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:Store
  const instrumentValid=(!instrument1||(reference1.trim()&&dueDate1))&&(!useSecond||!instrument2||(reference2.trim()&&dueDate2));
  const resetSelection=(name:string)=>{setCustomer(name);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");};
  const toggleOrder=(id:string)=>{setSelectedIds(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);setAmount1("");setAmount2("");};
- const printInvoice=(result:NonNullable<InvoiceResult>,chosen:StoredOrder[],payments:PaymentInput[])=>{
+ const printInvoice=(result:NonNullable<InvoiceResult>,chosen:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>{
   const w=window.open("","_blank","width=900,height=750");
   if(!w){alert("Autorisez les fenêtres contextuelles pour imprimer la facture.");return;}
   const rows=chosen.flatMap(o=>[
