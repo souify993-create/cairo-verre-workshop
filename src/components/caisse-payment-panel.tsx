@@ -6,11 +6,12 @@ import type { StoredOrder } from "@/lib/workshop";
 type Method = "Espèces" | "Virement" | "Chèque" | "Effet";
 export type GroupedInvoicePaymentInput = { id:string; method:Method; amount:number; date:string; reference?:string; dueDate?:string };
 type InvoiceResult = { invoiceId:string; invoiceNumber:string; invoiceDate:string; totalTTC:number; customerICE?:string } | null;
+type GroupedInvoiceHistoryRow = {id:string;invoice_number:string;customer_name:string;invoice_date:string;total_ttc:number;source_data?:any};
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const esc=(s:string)=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));
 
-export function CaissePaymentPanel({orders,onCreateGroupedInvoice,onInvoicedOrderIdsChange}:{orders:StoredOrder[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>Promise<InvoiceResult>;onInvoicedOrderIdsChange?:(ids:string[])=>void}){
+export function CaissePaymentPanel({orders,invoices=[],onCreateGroupedInvoice,onInvoicedOrderIdsChange}:{orders:StoredOrder[];invoices?:GroupedInvoiceHistoryRow[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>Promise<InvoiceResult>;onInvoicedOrderIdsChange?:(ids:string[])=>void}){
  const [invoiceLinksReady,setInvoiceLinksReady]=useState(false);
  const [invoiceLinksError,setInvoiceLinksError]=useState(false);
  const [invoicedOrderIds,setInvoicedOrderIds]=useState<string[]>([]);
@@ -18,6 +19,8 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice,onInvoicedOrde
  const eligible=useMemo(()=>invoiceLinksReady?orders.filter(o=>o.status==="delivered"&&o.customer.trim()&&o.totalTTC>0&&o.payments.every(p=>p.status==="cancelled")&&o.refunds.length===0&&!invoicedOrderIds.includes(o.id)):[],[orders,invoiceLinksReady,invoicedOrderIds]);
  const customers=useMemo(()=>[...new Set(eligible.map(o=>o.customer.trim()))].sort((a,b)=>a.localeCompare(b,"fr")),[eligible]);
  const [customer,setCustomer]=useState("");
+ const [customerQuery,setCustomerQuery]=useState("");
+ const [customerPickerOpen,setCustomerPickerOpen]=useState(false);
  const [selectedIds,setSelectedIds]=useState<string[]>([]);
  const [method1,setMethod1]=useState<Method>("Espèces");
  const [amount1,setAmount1]=useState("");
@@ -40,7 +43,8 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice,onInvoicedOrde
  const exact=valid1&&valid2&&Math.round((parsed1+(useSecond?parsed2:0))*100)===Math.round(total*100);
  const instrument1=method1==="Chèque"||method1==="Effet",instrument2=method2==="Chèque"||method2==="Effet";
  const instrumentValid=(!instrument1||(reference1.trim()&&dueDate1))&&(!useSecond||!instrument2||(reference2.trim()&&dueDate2));
- const resetSelection=(name:string)=>{setCustomer(name);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");};
+ const resetSelection=(name:string)=>{setCustomer(name);setCustomerQuery(name);setCustomerPickerOpen(false);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");};
+ const customerMatches=customers.filter(name=>name.toLocaleLowerCase("fr").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").includes(customerQuery.trim().toLocaleLowerCase("fr").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"")));
  const toggleOrder=(id:string)=>{setSelectedIds(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);setAmount1("");setAmount2("");};
  const printInvoice=(w:Window,result:NonNullable<InvoiceResult>,chosen:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>{
   const rows=chosen.flatMap(o=>[
@@ -58,7 +62,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice,onInvoicedOrde
   <div className="panel-heading"><div><h3>Facturer et encaisser</h3><p>Sélectionnez une ou plusieurs commandes non facturées du même client. La facture est créée au moment du règlement.</p></div></div>
   {!invoiceLinksReady?<div className="empty-inline">{invoiceLinksError?"La facturation regroupée n’est pas encore activée sur la base de données.":"Vérification des commandes déjà facturées…"}</div>:!eligible.length?<div className="empty-inline">Aucune commande livrée et non facturée n’est disponible. Les commandes ayant déjà un règlement historique sont exclues.</div>:<>
    <div className="form-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:14}}>
-    <label className="field"><span>Client</span><select className="text-input" value={customer} onChange={e=>resetSelection(e.target.value)}><option value="">Choisir un client</option>{customers.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+    <label className="field" style={{position:"relative"}}><span>Client · {customers.length} client(s) avec commande admissible</span><input className="text-input" value={customerQuery} onFocus={()=>setCustomerPickerOpen(true)} onChange={e=>{setCustomerQuery(e.target.value);setCustomerPickerOpen(true);if(customer&&e.target.value!==customer){setCustomer("");setSelectedIds([]);}}} placeholder="Rechercher un client par son nom…" autoComplete="off"/>{customerPickerOpen&&<div className="customer-suggestions" style={{position:"absolute",zIndex:30,top:"100%",left:0,right:0,maxHeight:260,overflowY:"auto",background:"#fff",border:"1px solid #d8e2eb",borderRadius:10,boxShadow:"0 10px 28px rgba(20,45,70,.16)"}}>{customerMatches.length?customerMatches.map(name=><button type="button" key={name} style={{display:"block",width:"100%",textAlign:"left",padding:"11px 14px",border:0,borderBottom:"1px solid #edf1f5",background:"#fff",color:"#17324f"}} onClick={()=>resetSelection(name)}>{name}</button>):<div className="empty-inline">Aucun client trouvé.</div>}</div>}</label>
    </div>
    {customerOrders.length>0&&<div style={{marginTop:16}}>
     <div className="panel-heading"><div><h3>Commandes disponibles</h3><p>Cochez les commandes à réunir dans la même facture.</p></div><strong>{selectedIds.length} sélectionnée(s)</strong></div>
@@ -96,5 +100,9 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice,onInvoicedOrde
     }}>{saving?"Création de la facture…":"Créer la facture et encaisser"}</button></div>
    </div>}
   </>}
+ </section>
+ <section className="panel">
+  <div className="panel-heading"><div><h3>Historique des factures</h3><p>Les factures créées restent enregistrées ici. Vous pouvez les consulter et les réimprimer à tout moment.</p></div><span className="draft-count">{invoices.length} facture(s)</span></div>
+  {invoices.length===0?<div className="empty-inline">Aucune facture regroupée enregistrée pour le moment.</div>:<div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr><th>Facture</th><th>Client</th><th>Date</th><th style={{textAlign:"right"}}>Total TTC</th><th></th></tr></thead><tbody>{[...invoices].sort((a,b)=>b.invoice_date.localeCompare(a.invoice_date)||b.invoice_number.localeCompare(a.invoice_number)).map(invoice=><tr key={invoice.id} style={{borderTop:"1px solid #e7ecee"}}><td><strong>{invoice.invoice_number}</strong></td><td>{invoice.customer_name}</td><td>{invoice.invoice_date}</td><td style={{textAlign:"right"}}>{money(Number(invoice.total_ttc))}</td><td style={{textAlign:"right"}}><button type="button" className="add-btn" onClick={()=>{const source=invoice.source_data||{};const chosen=(Array.isArray(source.orders)?source.orders:[]) as StoredOrder[];const payments=(Array.isArray(source.payments)?source.payments:[]) as GroupedInvoicePaymentInput[];if(!chosen.length){alert("Les détails enregistrés de cette facture sont indisponibles.");return;}const w=window.open("","_blank","width=900,height=750");if(!w){alert("Autorisez les fenêtres contextuelles pour imprimer la facture.");return;}printInvoice(w,{invoiceId:invoice.id,invoiceNumber:invoice.invoice_number,invoiceDate:invoice.invoice_date,totalTTC:Number(invoice.total_ttc),customerICE:source.customer?.ice},chosen,payments);}}>Consulter / Imprimer</button></td></tr>)}</tbody></table></div>}
  </section>;
 }
