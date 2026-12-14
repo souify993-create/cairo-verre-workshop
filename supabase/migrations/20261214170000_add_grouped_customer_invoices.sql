@@ -116,8 +116,8 @@ begin
      or coalesce(jsonb_typeof(p_payments),'') <> 'array'
      or coalesce(jsonb_typeof(coalesce(p_source_data,'{}'::jsonb)),'') <> 'object'
      or coalesce(jsonb_typeof(p_source_data->'orders'),'') <> 'array'
-     or jsonb_array_length(p_source_data->'orders') <> cardinality(p_order_ids)
-     or jsonb_array_length(p_payments) not between 1 and 2 then
+     or case when jsonb_typeof(p_source_data->'orders')='array' then jsonb_array_length(p_source_data->'orders') <> cardinality(p_order_ids) else true end
+     or case when jsonb_typeof(p_payments)='array' then jsonb_array_length(p_payments) not between 1 and 2 else true end then
     raise exception 'Informations de facture invalides' using errcode = '22023';
   end if;
 
@@ -356,7 +356,7 @@ begin
 
   if coalesce(trim(p_invoice_id),'') = ''
      or coalesce(jsonb_typeof(p_payments),'') <> 'array'
-     or jsonb_array_length(p_payments) not between 1 and 2 then
+     or case when jsonb_typeof(p_payments)='array' then jsonb_array_length(p_payments) not between 1 and 2 else true end then
     raise exception 'Informations de règlement invalides' using errcode = '22023';
   end if;
 
