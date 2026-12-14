@@ -66,7 +66,8 @@ begin
       'create policy %I on public.%I for all to authenticated using (((select auth.jwt())->''app_metadata''->>''role'') = ''admin'' and ((select auth.jwt())->''app_metadata''->>''application'') = ''cairo-verre'') with check (((select auth.jwt())->''app_metadata''->>''role'') = ''admin'' and ((select auth.jwt())->''app_metadata''->>''application'') = ''cairo-verre'')',
       t || '_admin_all', t
     );
-    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+    execute format('grant select on public.%I to authenticated', t);
+    execute format('revoke insert, update, delete on public.%I from authenticated', t);
   end loop;
 end $$;
 
