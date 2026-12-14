@@ -372,15 +372,13 @@ export default function Home(){
  const updateGroupedCustomerPayment=async(paymentId:string,action:"confirmed"|"delete")=>{
   try{
    const supabase=createSupabaseBrowserClient();
+   const {data,error}=await supabase.rpc("cv_update_grouped_customer_invoice_payment",{p_payment_id:paymentId,p_action:action});
+   if(error)throw error;
+   const row=Array.isArray(data)?data[0]:data;
+   if(!row?.payment_id)throw new Error("Le règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");
    if(action==="confirmed"){
-    const {data,error}=await supabase.from("cv_customer_invoice_payments").update({status:"confirmed"}).eq("id",paymentId).eq("status","pending").select("id").maybeSingle();
-    if(error)throw error;
-    if(!data){alert("Ce règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");return false;}
     setGroupedCustomerPayments(current=>current.map(payment=>payment.id===paymentId?{...payment,status:"confirmed"}:payment));
    }else{
-    const {data,error}=await supabase.from("cv_customer_invoice_payments").delete().eq("id",paymentId).neq("status","cancelled").select("id").maybeSingle();
-    if(error)throw error;
-    if(!data){alert("Ce règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");return false;}
     setGroupedCustomerPayments(current=>current.filter(payment=>payment.id!==paymentId));
     setGroupedPaymentAllocations(current=>current.filter(allocation=>allocation.payment_id!==paymentId));
    }
