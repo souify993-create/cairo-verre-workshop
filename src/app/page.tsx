@@ -438,7 +438,7 @@ export default function Home(){
    if(!allocationError)setGroupedPaymentAllocations(current=>[...current.filter(item=>item.invoice_id!==invoiceId),...(allocationRows||[]).map((item:any)=>({payment_id:String(item.payment_id),invoice_id:String(item.invoice_id),order_id:String(item.order_id),amount:Number(item.amount)}))]);
    alert("Facture "+invoiceNumber+" créée et règlement enregistré.");
    window.setTimeout(()=>window.location.reload(),250);
-   return {invoiceId,invoiceNumber,invoiceDate,totalTTC:Number(row.total_ttc)};
+   return {invoiceId,invoiceNumber,invoiceDate,totalTTC:Number(row.total_ttc),customerICE:customerRecord?.ice||""};
   }catch(error){
    alert("Impossible de créer la facture regroupée : "+(error instanceof Error?error.message:"Erreur de synchronisation."));
    return null;
