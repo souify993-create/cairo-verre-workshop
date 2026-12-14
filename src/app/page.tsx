@@ -405,7 +405,8 @@ export default function Home(){
    const total=Math.round(selectedOrders.reduce((sum,order)=>sum+order.totalTTC,0)*100)/100;
    const paid=Math.round(payments.reduce((sum,payment)=>sum+payment.amount,0)*100)/100;
    if(Math.round(total*100)!==Math.round(paid*100))throw new Error("Le total des paiements doit égaler exactement le total TTC.");
-   const invoiceDate=new Date().toISOString().slice(0,10);
+   const now=new Date();
+   const invoiceDate=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
    const customerRecord=(workshop.customers||[]).find(item=>customerKey(item.name)===customerKey(customerName));
    const sourceData={
     customer:{name:customerName,phone:customerRecord?.phone||"",ice:customerRecord?.ice||"",rc:customerRecord?.rc||""},
