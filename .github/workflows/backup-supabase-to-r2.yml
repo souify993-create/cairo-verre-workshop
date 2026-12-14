@@ -153,6 +153,8 @@ jobs:
           CREATE SCHEMA IF NOT EXISTS extensions;
           CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
           CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
+          -- The PostgreSQL test image creates public by default; let pg_restore recreate it from the dump.
+          DROP SCHEMA public CASCADE;
           SQL
           pg_restore --no-owner --no-acl --exit-on-error \
             --dbname="postgresql://postgres:restore-test-only@localhost:5432/restore_test" \
