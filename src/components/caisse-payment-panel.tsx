@@ -3,13 +3,13 @@ import { useMemo, useState } from "react";
 import type { StoredOrder } from "@/lib/workshop";
 
 type Method = "Espèces" | "Virement" | "Chèque" | "Effet";
-type PaymentInput = { id:string; method:Method; amount:number; date:string; reference?:string; dueDate?:string };
+export type GroupedInvoicePaymentInput = { id:string; method:Method; amount:number; date:string; reference?:string; dueDate?:string };
 type InvoiceResult = { invoiceNumber:string; invoiceDate:string; totalTTC:number } | null;
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const esc=(s:string)=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));
 
-export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:StoredOrder[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:PaymentInput[])=>Promise<InvoiceResult>}){
+export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:StoredOrder[];onCreateGroupedInvoice:(orders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>Promise<InvoiceResult>}){
  const eligible=useMemo(()=>orders.filter(o=>o.status==="delivered"&&o.customer.trim()&&o.totalTTC>0&&o.payments.every(p=>p.status==="cancelled")&&o.refunds.length===0),[orders]);
  const customers=useMemo(()=>[...new Set(eligible.map(o=>o.customer.trim()))].sort((a,b)=>a.localeCompare(b,"fr")),[eligible]);
  const [customer,setCustomer]=useState("");
@@ -80,7 +80,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:Store
     {!exact&&<p className="local-note">Le total des paiements doit être exactement égal au total TTC de la facture, au centime près.</p>}
     <div className="draft-actions" style={{marginTop:16}}><button className="add-btn" disabled={saving||!selectedOrders.length||!exact||!instrumentValid||!date1||(useSecond&&!date2)} onClick={async()=>{
       if(saving||!exact||!instrumentValid)return;
-      const payments:PaymentInput[]=[{id:crypto.randomUUID(),method:method1,amount:Math.round(parsed1*100)/100,date:date1,...(instrument1?{reference:reference1.trim(),dueDate:dueDate1}:{})},...(useSecond?[{id:crypto.randomUUID(),method:method2,amount:Math.round(parsed2*100)/100,date:date2,...(instrument2?{reference:reference2.trim(),dueDate:dueDate2}:{})}]:[])];
+      const payments:GroupedInvoicePaymentInput[]=[{id:crypto.randomUUID(),method:method1,amount:Math.round(parsed1*100)/100,date:date1,...(instrument1?{reference:reference1.trim(),dueDate:dueDate1}:{})},...(useSecond?[{id:crypto.randomUUID(),method:method2,amount:Math.round(parsed2*100)/100,date:date2,...(instrument2?{reference:reference2.trim(),dueDate:dueDate2}:{})}]:[])];
       setSaving(true);
       try{
        const result=await onCreateGroupedInvoice(selectedOrders,payments);
