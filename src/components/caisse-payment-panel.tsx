@@ -5,7 +5,7 @@ import type { StoredOrder } from "@/lib/workshop";
 
 type Method = "Espèces" | "Virement" | "Chèque" | "Effet";
 export type GroupedInvoicePaymentInput = { id:string; method:Method; amount:number; date:string; reference?:string; dueDate?:string };
-type InvoiceResult = { invoiceNumber:string; invoiceDate:string; totalTTC:number } | null;
+type InvoiceResult = { invoiceId:string; invoiceNumber:string; invoiceDate:string; totalTTC:number } | null;
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
 const esc=(s:string)=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));
