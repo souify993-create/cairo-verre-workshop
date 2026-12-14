@@ -90,6 +90,7 @@ as $function$
 declare
   v_total numeric(14,2);
   v_customer text;
+  v_customer_id text;
   v_invoice_number text;
   v_payment jsonb;
   v_payment_id text;
@@ -102,6 +103,7 @@ declare
   v_alloc_order record;
   v_position integer := 0;
   v_count integer := 0;
+  v_order_line record;
 begin
   if auth.uid() is null
      or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'admin'
@@ -188,8 +190,12 @@ begin
     raise exception 'Détails du règlement invalides' using errcode = '22023';
   end if;
 
-  v_invoice_number := 'FV-' || to_char(p_invoice_date,'YYYY') || '-' ||
-    lpad(nextval('public.cv_customer_invoice_number_seq')::text,5,'0');
+  loop
+    v_invoice_number := 'FV-' || to_char(p_invoice_date,'YYYY') || '-' ||
+      lpad(nextval('public.cv_customer_invoice_number_seq')::text,5,'0');
+    exit when not exists(select 1 from public.cv_customer_invoices i where i.invoice_number=v_invoice_number)
+      and not exists(select 1 from public.cv_documents d where d.document_number=v_invoice_number);
+  end loop;
 
   insert into public.cv_customer_invoices(
     id, invoice_number, customer_name, invoice_date, total_ttc, source_data
@@ -200,6 +206,71 @@ begin
       'customerName',v_customer,'totalTTC',v_total,'orderIds',to_jsonb(p_order_ids)
     )
   );
+
+  select case when count(*)=1 then min(c.id) else null end
+    into v_customer_id
+  from public.cv_customers c
+  where lower(trim(c.name))=lower(trim(v_customer));
+
+  insert into public.cv_documents(
+    id,document_type,document_number,document_date,status,customer_id,
+    customer_snapshot,total_ttc,source_kind,source_id,source_data,created_at,updated_at
+  ) values (
+    p_invoice_id::uuid,'facture',v_invoice_number,p_invoice_date,'issued',v_customer_id,
+    coalesce(p_source_data->'customer',jsonb_build_object('name',v_customer)),
+    v_total,'grouped_customer_invoice',p_invoice_id,
+    coalesce(p_source_data,'{}'::jsonb) || jsonb_build_object(
+      'invoiceNumber',v_invoice_number,'invoiceDate',p_invoice_date,
+      'customerName',v_customer,'totalTTC',v_total
+    ),now(),now()
+  );
+
+  for v_order_line in
+    select o.ordinality as order_position, l.value as line_data, 'glass'::text as line_kind,
+      coalesce(l.value->>'label','Vitrage') as label,
+      coalesce((l.value->>'quantity')::numeric,0) as quantity,
+      nullif(l.value->>'widthMm','')::numeric as width_mm,
+      nullif(l.value->>'heightMm','')::numeric as height_mm,
+      'm²'::text as unit,
+      coalesce((l.value->>'pricePerM2')::numeric,0) as unit_price,
+      coalesce((l.value->>'widthMm')::numeric,0)*coalesce((l.value->>'heightMm')::numeric,0)/1000000
+        * coalesce((l.value->>'quantity')::numeric,0)*coalesce((l.value->>'pricePerM2')::numeric,0) as line_total,
+      l.ordinality as line_position
+    from jsonb_array_elements(coalesce(p_source_data->'orders','[]'::jsonb)) with ordinality o(value,ordinality)
+    cross join lateral jsonb_array_elements(coalesce(o.value->'lines'->'glass','[]'::jsonb)) with ordinality l(value,ordinality)
+    union all
+    select o.ordinality,l.value,'service',
+      coalesce(l.value->>'name','Service'),
+      coalesce((l.value->>'quantity')::numeric,0),
+      nullif(l.value->>'widthMm','')::numeric,nullif(l.value->>'heightMm','')::numeric,
+      coalesce(l.value->>'unit',''),
+      coalesce((l.value->>'unitPrice')::numeric,0),
+      coalesce((l.value->>'quantity')::numeric,0)*coalesce((l.value->>'unitPrice')::numeric,0),
+      l.ordinality
+    from jsonb_array_elements(coalesce(p_source_data->'orders','[]'::jsonb)) with ordinality o(value,ordinality)
+    cross join lateral jsonb_array_elements(coalesce(o.value->'lines'->'services','[]'::jsonb)) with ordinality l(value,ordinality)
+    union all
+    select o.ordinality,l.value,'accessory',
+      coalesce(l.value->>'label','Accessoire'),
+      coalesce((l.value->>'quantity')::numeric,0),
+      null::numeric,null::numeric,'unité',
+      coalesce((l.value->>'unitPrice')::numeric,0),
+      coalesce((l.value->>'quantity')::numeric,0)*coalesce((l.value->>'unitPrice')::numeric,0),
+      l.ordinality
+    from jsonb_array_elements(coalesce(p_source_data->'orders','[]'::jsonb)) with ordinality o(value,ordinality)
+    cross join lateral jsonb_array_elements(coalesce(o.value->'lines'->'accessories','[]'::jsonb)) with ordinality l(value,ordinality)
+    order by 1,11
+  loop
+    insert into public.cv_document_lines(
+      document_id,line_kind,label,quantity,width_mm,height_mm,unit,unit_price,line_total,position,source_data
+    ) values (
+      p_invoice_id::uuid,v_order_line.line_kind,v_order_line.label,v_order_line.quantity,
+      v_order_line.width_mm,v_order_line.height_mm,v_order_line.unit,v_order_line.unit_price,
+      round(v_order_line.line_total,2),
+      ((v_order_line.order_position-1)*100000+v_order_line.line_position)::integer,
+      v_order_line.line_data
+    );
+  end loop;
 
   for v_order in
     select o.id, o.total_ttc
