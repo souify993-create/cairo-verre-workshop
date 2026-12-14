@@ -287,7 +287,7 @@ begin
   loop
     v_method := v_payment->>'method';
     v_amount := round((v_payment->>'amount')::numeric,2);
-    v_payment_id := coalesce(nullif(v_payment->>'id',''), gen_random_uuid()::text);
+    v_payment_id := coalesce(nullif(v_payment->>'id',''), pg_catalog.gen_random_uuid()::text);
     insert into public.cv_customer_invoice_payments(
       id,invoice_id,method,amount,status,payment_date,due_date,reference
     ) values (
