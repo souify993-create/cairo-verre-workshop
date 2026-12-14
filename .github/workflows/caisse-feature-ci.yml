@@ -26,3 +26,5 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
+      - name: Next.js production build
+        run: npm run build
