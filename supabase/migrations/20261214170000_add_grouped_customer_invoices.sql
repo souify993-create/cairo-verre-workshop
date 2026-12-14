@@ -110,7 +110,7 @@ begin
     raise exception 'Admin access required' using errcode = '42501';
   end if;
 
-  if coalesce(trim(p_invoice_id),'') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+  if coalesce(trim(p_invoice_id),'') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
      or p_invoice_date is null
      or coalesce(array_length(p_order_ids,1),0) < 1
      or coalesce(jsonb_typeof(p_payments),'') <> 'array'
