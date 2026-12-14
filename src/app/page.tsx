@@ -416,10 +416,17 @@ export default function Home(){
    });
    if(error)throw error;
    const row=Array.isArray(data)?data[0]:data;
-   if(!row?.invoice_number)throw new Error("La facture a été traitée, mais son numéro n'a pas été retourné. Vérifiez la liste des factures avant toute nouvelle tentative.");
-   alert("Facture "+row.invoice_number+" créée et règlement enregistré.");
+   if(!row?.invoice_number||!row?.invoice_id)throw new Error("La facture a été traitée, mais ses références n'ont pas été retournées. Vérifiez la liste des factures avant toute nouvelle tentative.");
+   const invoiceId=String(row.invoice_id),invoiceNumber=String(row.invoice_number);
+   const invoiceRecord:GroupedCustomerInvoiceRow={id:invoiceId,invoice_number:invoiceNumber,customer_name:customerName,invoice_date:invoiceDate,total_ttc:Number(row.total_ttc)};
+   setGroupedCustomerInvoices(current=>[invoiceRecord,...current.filter(item=>item.id!==invoiceId)]);
+   setGroupedCustomerPayments(current=>[...payments.map(payment=>({id:payment.id,invoiceId,invoiceNumber,customer:customerName,method:payment.method,amount:payment.amount,status:(payment.method==="Chèque"||payment.method==="Effet"?"pending":"confirmed") as GroupedCustomerInvoicePayment["status"],date:payment.date,...(payment.dueDate?{dueDate:payment.dueDate}:{}),...(payment.reference?{reference:payment.reference}:{})})),...current.filter(item=>!payments.some(payment=>payment.id===item.id))]);
+   const {data:allocationRows,error:allocationError}=await createSupabaseBrowserClient().from("cv_customer_invoice_payment_allocations").select("payment_id,invoice_id,order_id,amount").eq("invoice_id",invoiceId);
+   if(allocationError)throw allocationError;
+   setGroupedPaymentAllocations(current=>[...current.filter(item=>item.invoice_id!==invoiceId),...(allocationRows||[]).map((item:any)=>({payment_id:String(item.payment_id),invoice_id:String(item.invoice_id),order_id:String(item.order_id),amount:Number(item.amount)}))]);
+   alert("Facture "+invoiceNumber+" créée et règlement enregistré.");
    window.setTimeout(()=>window.location.reload(),250);
-   return {invoiceNumber:String(row.invoice_number),invoiceDate,totalTTC:Number(row.total_ttc)};
+   return {invoiceId,invoiceNumber,invoiceDate,totalTTC:Number(row.total_ttc)};
   }catch(error){
    alert("Impossible de créer la facture regroupée : "+(error instanceof Error?error.message:"Erreur de synchronisation."));
    return null;
