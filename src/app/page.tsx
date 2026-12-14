@@ -126,7 +126,7 @@ export default function Home(){
  },[isAdmin,cloudReady]);
  const baseLedger=useMemo(()=>deriveLedger(workshop.orders,workshop.accessoryPurchases,workshop.supplierInvoices),[workshop]);
  const ledger=useMemo(()=>{
-  const normalize=(value:string)=>value.trim().toLocaleLowerCase("fr").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/\\s+/g," ");
+  const normalize=(value:string)=>value.trim().toLocaleLowerCase("fr").normalize("NFD").split(" ").filter(Boolean).join(" ");
   const balances=new Map(baseLedger.customers.map(item=>[normalize(item.customer),{...item}]));
   const paymentById=new Map(groupedCustomerPayments.map(payment=>[payment.id,payment]));
   const invoiceById=new Map(groupedCustomerInvoices.map(invoice=>[invoice.id,invoice]));
