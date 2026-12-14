@@ -95,24 +95,32 @@ export default function Home(){
   if(!isAdmin||!cloudReady||DEMO_MODE)return;
   let active=true;
   const loadGroupedInvoices=async()=>{
-   const supabase=createSupabaseBrowserClient();
-   const [invoiceResult,paymentResult,allocationResult]=await Promise.all([
-    supabase.from("cv_customer_invoices").select("id,invoice_number,customer_name,invoice_date,total_ttc"),
-    supabase.from("cv_customer_invoice_payments").select("id,invoice_id,method,amount,status,payment_date,due_date,reference"),
-    supabase.from("cv_customer_invoice_payment_allocations").select("payment_id,invoice_id,order_id,amount")
+   const supabase:any=createSupabaseBrowserClient();
+   // Supabase REST returns a limited page by default. Read every page so invoice,
+   // instrument and allocation ledgers remain complete as the workshop grows.
+   const fetchAll=async(table:string,columns:string)=>{
+    const rows:any[]=[];
+    for(let from=0;;from+=500){
+     const {data,error}=await supabase.from(table).select(columns).range(from,from+499);
+     if(error)throw error;
+     rows.push(...(data||[]));
+     if(!data||data.length<500)break;
+    }
+    return rows;
+   };
+   const [invoiceRows,paymentRows,allocationRows]=await Promise.all([
+    fetchAll("cv_customer_invoices","id,invoice_number,customer_name,invoice_date,total_ttc"),
+    fetchAll("cv_customer_invoice_payments","id,invoice_id,method,amount,status,payment_date,due_date,reference"),
+    fetchAll("cv_customer_invoice_payment_allocations","payment_id,invoice_id,order_id,amount")
    ]);
-   if(invoiceResult.error)throw invoiceResult.error;
-   if(paymentResult.error)throw paymentResult.error;
-   if(allocationResult.error)throw allocationResult.error;
    if(!active)return;
-   const invoiceRows=(invoiceResult.data||[]) as GroupedCustomerInvoiceRow[];
-   const invoiceMap=new Map(invoiceRows.map(invoice=>[invoice.id,invoice]));
-   setGroupedCustomerInvoices(invoiceRows);
-   setGroupedCustomerPayments((paymentResult.data||[]).flatMap((payment:any)=>{
+   const invoiceMap=new Map((invoiceRows as GroupedCustomerInvoiceRow[]).map(invoice=>[invoice.id,invoice]));
+   setGroupedCustomerInvoices(invoiceRows as GroupedCustomerInvoiceRow[]);
+   setGroupedCustomerPayments(paymentRows.flatMap((payment:any)=>{
     const invoice=invoiceMap.get(String(payment.invoice_id));if(!invoice)return[];
     return [{id:String(payment.id),invoiceId:String(payment.invoice_id),invoiceNumber:invoice.invoice_number,customer:invoice.customer_name,method:payment.method as GroupedCustomerInvoicePayment["method"],amount:Number(payment.amount),status:payment.status as GroupedCustomerInvoicePayment["status"],date:String(payment.payment_date),...(payment.due_date?{dueDate:String(payment.due_date)}:{}),...(payment.reference?{reference:String(payment.reference)}:{})}];
    }));
-   setGroupedPaymentAllocations((allocationResult.data||[]).map((row:any)=>({payment_id:String(row.payment_id),invoice_id:String(row.invoice_id),order_id:String(row.order_id),amount:Number(row.amount)})));
+   setGroupedPaymentAllocations(allocationRows.map((row:any)=>({payment_id:String(row.payment_id),invoice_id:String(row.invoice_id),order_id:String(row.order_id),amount:Number(row.amount)})));
   };
   void loadGroupedInvoices().catch(()=>{if(active){setGroupedCustomerInvoices([]);setGroupedCustomerPayments([]);setGroupedPaymentAllocations([]);}});
   return()=>{active=false;};
