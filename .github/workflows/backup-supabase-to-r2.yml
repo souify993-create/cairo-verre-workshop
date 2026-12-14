@@ -1,9 +1,13 @@
 name: Cairo Verre database backup
+# Each scheduled backup is downloaded and restored into an isolated PostgreSQL 17 service before the run can pass.
 
 on:
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/backup-supabase-to-r2.yml"
 
 permissions:
   contents: read
@@ -16,6 +20,20 @@ jobs:
   backup:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres-restore-test:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: restore-test-only
+          POSTGRES_DB: restore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d restore_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -52,7 +70,15 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           sudo apt-get install -y postgresql-client-17
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            echo "::error::PostgreSQL 17 pg_dump binary was not installed."
+            exit 1
+          fi
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
           pg_dump --version
+          pg_restore --version
+          psql --version
           curl --fail --show-error --silent --location \
             "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" \
             --output "$RUNNER_TEMP/awscliv2.zip"
@@ -97,6 +123,69 @@ jobs:
             --endpoint-url "$ENDPOINT" \
             --query 'ContentLength' \
             --output text
+
+      - name: Download backup and restore into isolated PostgreSQL 17 test database
+        shell: bash
+        env:
+          BACKUP_FILE: ${{ steps.dump.outputs.file }}
+          PGPASSWORD: restore-test-only
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          RESTORE_FILE="$RUNNER_TEMP/cairo-verre-backup/restore-test.dump"
+          mkdir -p "$RUNNER_TEMP/cairo-verre-backup"
+          aws s3 cp "s3://$R2_BUCKET/daily/$BACKUP_FILE" "$RESTORE_FILE" \
+            --endpoint-url "$ENDPOINT" --only-show-errors
+          test -s "$RESTORE_FILE"
+          pg_restore --list "$RESTORE_FILE" > "$RUNNER_TEMP/cairo-verre-backup/archive.list"
+          test -s "$RUNNER_TEMP/cairo-verre-backup/archive.list"
+          psql "postgresql://postgres:restore-test-only@localhost:5432/restore_test" \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          DO $restore$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+          END $restore$;
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE TABLE IF NOT EXISTS auth.users (id uuid PRIMARY KEY);
+          CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
+          CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS 'SELECT ''{}''::jsonb';
+          CREATE SCHEMA IF NOT EXISTS extensions;
+          CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+          CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
+          -- The PostgreSQL test image creates public by default; let pg_restore recreate it from the dump.
+          DROP SCHEMA public CASCADE;
+          SQL
+          RESTORE_DB="postgresql://postgres:restore-test-only@localhost:5432/restore_test"
+          # Restore definitions and rows first; Supabase Auth is intentionally not part of the public-only dump.
+          pg_restore --no-owner --no-acl --exit-on-error --section=pre-data \
+            --dbname="$RESTORE_DB" "$RESTORE_FILE"
+          pg_restore --no-owner --no-acl --exit-on-error --section=data \
+            --dbname="$RESTORE_DB" "$RESTORE_FILE"
+          # Seed isolated auth.users with UUIDs referenced by public tables, so Auth foreign keys can be restored.
+          psql "$RESTORE_DB" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $seed_auth$
+          DECLARE
+            item record;
+          BEGIN
+            FOR item IN
+              SELECT table_schema, table_name, column_name
+              FROM information_schema.columns
+              WHERE table_schema = 'public' AND udt_name = 'uuid'
+            LOOP
+              EXECUTE format(
+                'INSERT INTO auth.users (id) SELECT DISTINCT %I FROM %I.%I WHERE %I IS NOT NULL ON CONFLICT (id) DO NOTHING',
+                item.column_name, item.table_schema, item.table_name, item.column_name
+              );
+            END LOOP;
+          END
+          $seed_auth$;
+          SQL
+          pg_restore --no-owner --no-acl --exit-on-error --section=post-data \
+            --dbname="$RESTORE_DB" "$RESTORE_FILE"
+          psql "$RESTORE_DB" \
+            -v ON_ERROR_STOP=1 -Atc \
+            "SELECT 'restored_customers=' || count(*) FROM public.cv_customers; SELECT 'restored_suppliers=' || count(*) FROM public.cv_suppliers; SELECT 'restored_orders=' || count(*) FROM public.cv_orders;"
 
       - name: Remove temporary dump
         if: always()
