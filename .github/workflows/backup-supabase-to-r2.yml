@@ -1,4 +1,5 @@
 name: Cairo Verre database backup
+# Each scheduled backup is downloaded and restored into an isolated PostgreSQL 17 service before the run can pass.
 
 on:
   schedule:
