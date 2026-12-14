@@ -124,8 +124,29 @@ export default function Home(){
   void loadGroupedInvoices().catch(()=>{if(active){setGroupedCustomerInvoices([]);setGroupedCustomerPayments([]);setGroupedPaymentAllocations([]);}});
   return()=>{active=false;};
  },[isAdmin,cloudReady]);
- const ledger=useMemo(()=>deriveLedger(workshop.orders,workshop.accessoryPurchases,workshop.supplierInvoices),[workshop]);
- const cashMovements=useMemo(()=>[...ledger.cashMovements,...derivePayrollCashMovements(workshop.payrollWeeks||[],workshop.employees||[])],[ledger,workshop.payrollWeeks,workshop.employees]);
+ const baseLedger=useMemo(()=>deriveLedger(workshop.orders,workshop.accessoryPurchases,workshop.supplierInvoices),[workshop]);
+ const ledger=useMemo(()=>{
+  const normalize=(value:string)=>value.trim().toLocaleLowerCase("fr").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/\\s+/g," ");
+  const balances=new Map(baseLedger.customers.map(item=>[normalize(item.customer),{...item}]));
+  const paymentById=new Map(groupedCustomerPayments.map(payment=>[payment.id,payment]));
+  const invoiceById=new Map(groupedCustomerInvoices.map(invoice=>[invoice.id,invoice]));
+  for(const allocation of groupedPaymentAllocations){
+   const payment=paymentById.get(allocation.payment_id),invoice=invoiceById.get(allocation.invoice_id);
+   if(!payment||!invoice||payment.status==="cancelled")continue;
+   const key=normalize(invoice.customer_name);
+   const current=balances.get(key)||{customer:invoice.customer_name,total:0,paid:0,remaining:0,credit:0};
+   current.paid+=allocation.amount;
+   current.remaining=Math.max(0,current.total-current.paid);
+   current.credit=Math.max(current.credit,Math.max(0,current.paid-current.total));
+   balances.set(key,current);
+  }
+  return {...baseLedger,customers:[...balances.values()].sort((a,b)=>a.customer.localeCompare(b.customer,"fr"))};
+ },[baseLedger,groupedCustomerInvoices,groupedCustomerPayments,groupedPaymentAllocations]);
+ const cashMovements=useMemo(()=>[
+  ...ledger.cashMovements,
+  ...groupedCustomerPayments.filter(payment=>payment.status==="confirmed").map(payment=>({orderId:payment.invoiceId,reference:payment.invoiceNumber,method:payment.method,direction:"Entrée" as const,amount:payment.amount,kind:"Paiement" as const,counterparty:payment.customer,date:payment.dueDate||payment.date})),
+  ...derivePayrollCashMovements(workshop.payrollWeeks||[],workshop.employees||[])
+ ],[ledger,groupedCustomerPayments,workshop.payrollWeeks,workshop.employees]);
 
  const printDocument=(d:Pick<Draft,"number"|"customer"|"glass"|"services"|"accessories"|"total">,kind:"Devis"|"BP"|"BL"|"Facture")=>printDraft(d,kind,workshop.customers?.find(c=>c.name.trim().toLocaleLowerCase("fr")===d.customer.trim().toLocaleLowerCase("fr"))?.ice);
  const orderRows=useMemo(()=>[
@@ -138,7 +159,7 @@ export default function Home(){
  const sortedCashMovements=useMemo(()=>cashMovements.map((movement,index)=>({movement,index})).sort((a,b)=>(Date.parse(b.movement.date||"")||0)-(Date.parse(a.movement.date||"")||0)||b.index-a.index).map(item=>item.movement),[cashMovements]);
  const cashPageCount=Math.max(1,Math.ceil(sortedCashMovements.length/20));
  const visibleCashMovements=sortedCashMovements.slice((Math.min(cashPage,cashPageCount)-1)*20,Math.min(cashPage,cashPageCount)*20);
- const scheduledChequeMovements=useMemo(()=>[...workshop.orders.flatMap(o=>o.payments.filter(p=>(p.method==="Chèque"||p.method==="Effet")&&p.status==="pending"&&p.dueDate).map(p=>({orderId:o.id,reference:o.number,method:p.method,direction:"Entrée" as const,amount:p.amount,kind:"Paiement" as const,counterparty:o.customer,date:p.dueDate}))),...workshop.supplierInvoices.flatMap(i=>(i.payments||[]).filter(p=>(p.method==="Chèque"||p.method==="Effet")&&p.status==="pending"&&p.dueDate).map(p=>({orderId:i.id,reference:p.reference||i.invoiceNumber,method:p.method,direction:"Sortie" as const,amount:p.amount,kind:"Achat fournisseur" as const,counterparty:i.supplier,date:p.dueDate})))],[workshop.orders,workshop.supplierInvoices]);
+ const scheduledChequeMovements=useMemo(()=>[...workshop.orders.flatMap(o=>o.payments.filter(p=>(p.method==="Chèque"||p.method==="Effet")&&p.status==="pending"&&p.dueDate).map(p=>({orderId:o.id,reference:o.number,method:p.method,direction:"Entrée" as const,amount:p.amount,kind:"Paiement" as const,counterparty:o.customer,date:p.dueDate}))),...groupedCustomerPayments.filter(p=>(p.method==="Chèque"||p.method==="Effet")&&p.status==="pending"&&p.dueDate).map(p=>({orderId:p.invoiceId,reference:p.invoiceNumber,method:p.method,direction:"Entrée" as const,amount:p.amount,kind:"Paiement" as const,counterparty:p.customer,date:p.dueDate})),...workshop.supplierInvoices.flatMap(i=>(i.payments||[]).filter(p=>(p.method==="Chèque"||p.method==="Effet")&&p.status==="pending"&&p.dueDate).map(p=>({orderId:i.id,reference:p.reference||i.invoiceNumber,method:p.method,direction:"Sortie" as const,amount:p.amount,kind:"Achat fournisseur" as const,counterparty:i.supplier,date:p.dueDate})))],[workshop.orders,workshop.supplierInvoices,groupedCustomerPayments]);
  useEffect(()=>{const loadedDrafts=readDrafts();const stored=readWorkshopStore();const known=new Set(stored.accessoryPurchases.map(item=>item.accessoryId));const openingStock=ACCESSORY_CATALOG.filter(label=>!known.has(catalogKey(label))).map(label=>({id:crypto.randomUUID(),accessoryId:catalogKey(label),label,quantity:200}));const initialized={...stored,customers:stored.customers||[],independentInvoices:stored.independentInvoices||[],accessoryPurchases:[...stored.accessoryPurchases,...openingStock]};const numbered=normalizeOrderNumbers(loadedDrafts,initialized.orders);setDrafts(numbered.drafts);setWorkshop({...initialized,orders:numbered.orders});if(openingStock.length||numbered.changed)writeWorkshopStore({...initialized,orders:numbered.orders});if(numbered.changed)writeDrafts(numbered.drafts);},[]);
  useEffect(()=>{
   if(DEMO_MODE){setAuthReady(true);setIsAdmin(true);return;}
