@@ -118,7 +118,7 @@ export function buildRelationalWorkshopPayload(rows: RelationalWorkshopRows): Cl
     expenses: sortByDate(rows.expenses.map((row) => row.source_data), (item) => item.startDate, (item) => item.id),
     employees: [...rows.employees.map((row) => row.source_data)].sort((a, b) => a.name.localeCompare(b.name, "fr")),
     payrollWeeks: sortByDate(payrollWeeks, (item) => item.weekStart, (item) => item.id),
-    customers: [...rows.customers.map((row) => row.source_data)].sort((a, b) => a.name.localeCompare(b.name, "fr")),
+    customers: [...rows.customers.map((row) => row.source_data)].sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), "fr")),
     independentInvoices: sortByDate(documents.filter((row) => row.source_kind === "legacy_independent_invoice")
       .map((row) => row.source_data as IndependentInvoiceRecord), (item) => item.invoiceDate, (item) => item.id),
     drafts: sortByDate(documents.filter((row) => row.source_kind === "legacy_draft")
