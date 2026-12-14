@@ -41,7 +41,7 @@ export function GroupedInvoiceCollectionPanel({invoices,payments,onCollect}:{inv
       <label className="field"><span>Date</span><input className="text-input" type="date" value={date1} onChange={e=>setDate1(e.target.value)}/></label>
       {instrument1&&<><label className="field"><span>Référence</span><input className="text-input" value={reference1} onChange={e=>setReference1(e.target.value)}/></label><label className="field"><span>Échéance</span><input className="text-input" type="date" value={dueDate1} onChange={e=>setDueDate1(e.target.value)}/></label></>}
      </div>
-     {slots>=2&&<label className="field" style={{display:"flex",alignItems:"center",gap:9,marginTop:14}}><input type="checkbox" checked={useSecond} onChange={e=>{setUseSecond(e.target.checked);setAmount2("");setReference2("");setDueDate2("");}}/> Ajouter un deuxième moyen</label>}
+     {slots>=2&&<button type="button" className="secondary-inline-action" aria-pressed={useSecond} onClick={()=>{setUseSecond(value=>!value);setAmount2("");setReference2("");setDueDate2("");}}>{useSecond?"− Retirer le deuxième moyen":"+ Ajouter un deuxième moyen"}</button>}
      {useSecond&&slots>=2&&<div className="form-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:14,marginTop:12}}>
       <label className="field"><span>Deuxième moyen</span><select className="text-input" value={method2} onChange={e=>setMethod2(e.target.value as Method)}><option>Espèces</option><option>Virement</option><option>Chèque</option><option>Effet</option></select></label>
       <label className="field"><span>Montant (DH)</span><input className="text-input" type="number" min="0.01" step="0.01" value={amount2} onChange={e=>setAmount2(e.target.value)}/></label>
