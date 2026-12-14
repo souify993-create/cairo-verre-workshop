@@ -462,6 +462,28 @@ $function$;
 revoke all on function public.cv_add_grouped_customer_invoice_payments(text,jsonb) from public, anon;
 grant execute on function public.cv_add_grouped_customer_invoice_payments(text,jsonb) to authenticated;
 
+create or replace function public.cv_list_grouped_invoice_order_ids()
+returns table(order_ids text[])
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if auth.uid() is null
+     or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'admin'
+     or coalesce(auth.jwt() -> 'app_metadata' ->> 'application', '') <> 'cairo-verre' then
+    raise exception 'Admin access required' using errcode = '42501';
+  end if;
+
+  return query
+  select coalesce(array_agg(io.order_id order by io.order_id),array[]::text[])
+  from public.cv_customer_invoice_orders io;
+end;
+$function$;
+
+revoke all on function public.cv_list_grouped_invoice_order_ids() from public, anon;
+grant execute on function public.cv_list_grouped_invoice_order_ids() to authenticated;
+
 -- Keep one instrument row in the cash journal, while allocating its value across orders.
 create or replace view public.cv_customer_balances
 with (security_invoker = true)
