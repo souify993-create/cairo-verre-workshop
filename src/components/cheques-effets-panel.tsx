@@ -4,17 +4,18 @@ import type { StoredOrder } from "@/lib/workshop";
 import type { SupplierInvoice } from "@/lib/workshop-storage";
 
 type Kind = "Chèque" | "Effet";
+type GroupedCustomerPaymentRow = {id:string;invoiceId:string;invoiceNumber:string;customer:string;method:Kind;reference?:string;amount:number;date:string;dueDate?:string;status:"pending"|"confirmed"|"cancelled"};
 type Filter = "Tous" | "Clients" | "Fournisseurs" | "Archive";
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const dateLabel=(d?:string)=>d?new Date(d+"T12:00:00").toLocaleDateString("fr-FR"):"—";
 
-export function ChequesEffetsPanel({orders,invoices,onUpdateOrder,onUpdateInvoice}:{orders:StoredOrder[];invoices:SupplierInvoice[];onUpdateOrder:(order:StoredOrder)=>Promise<boolean>;onUpdateInvoice:(invoice:SupplierInvoice)=>Promise<boolean>}){
+export function ChequesEffetsPanel({orders,invoices,onUpdateOrder,onUpdateInvoice,groupedCustomerPayments=[],onUpdateGroupedCustomerPayment}:{orders:StoredOrder[];invoices:SupplierInvoice[];onUpdateOrder:(order:StoredOrder)=>Promise<boolean>;onUpdateInvoice:(invoice:SupplierInvoice)=>Promise<boolean>;groupedCustomerPayments?:GroupedCustomerPaymentRow[];onUpdateGroupedCustomerPayment?:(paymentId:string,status:"confirmed"|"cancelled")=>Promise<boolean>}){
  const [filter,setFilter]=useState<Filter>("Tous");
  const [kind,setKind]=useState<"Tous"|Kind>("Tous");
  const [status,setStatus]=useState<"Tous"|"En attente"|"Réglé"|"Supprimé">("Tous");
  const rows=useMemo(()=>{
-  const customerRows=orders.flatMap(order=>order.payments.filter(p=>p.method==="Chèque"||p.method==="Effet").map(p=>({id:p.id,ownerId:order.id,owner:order.customer,document:order.number,kind:p.method as Kind,reference:p.reference||"—",amount:p.amount,registered:p.date,due:p.dueDate||p.date,state:p.status==="confirmed"?"Réglé":p.status==="cancelled"?"Supprimé":"En attente",side:"Clients" as const})));
-  const supplierRows=invoices.flatMap(invoice=>(invoice.payments||[]).filter(p=>p.method==="Chèque"||p.method==="Effet").map(p=>({id:p.id,ownerId:invoice.id,owner:invoice.supplier,document:invoice.invoiceNumber,kind:p.method as Kind,reference:p.reference||invoice.chequeNumber||"—",amount:p.amount,registered:p.date,due:p.dueDate||invoice.chequeDate||p.date,state:p.status==="confirmed"?"Réglé":p.status==="cancelled"?"Supprimé":"En attente",side:"Fournisseurs" as const})));
+  const customerRows=orders.flatMap(order=>order.payments.filter(p=>p.method==="Chèque"||p.method==="Effet").map(p=>({id:p.id,ownerId:order.id,owner:order.customer,document:order.number,kind:p.method as Kind,reference:p.reference||"—",amount:p.amount,registered:p.date,due:p.dueDate||p.date,state:p.status==="confirmed"?"Réglé":p.status==="cancelled"?"Supprimé":"En attente",side:"Clients" as const,source:"order" as const})));
+  const supplierRows=invoices.flatMap(invoice=>(invoice.payments||[]).filter(p=>p.method==="Chèque"||p.method==="Effet").map(p=>({id:p.id,ownerId:invoice.id,owner:invoice.supplier,document:invoice.invoiceNumber,kind:p.method as Kind,reference:p.reference||invoice.chequeNumber||"—",amount:p.amount,registered:p.date,due:p.dueDate||invoice.chequeDate||p.date,state:p.status==="confirmed"?"Réglé":p.status==="cancelled"?"Supprimé":"En attente",side:"Fournisseurs" as const,source:"supplier" as const})));
   return [...customerRows,...supplierRows];
  },[orders,invoices]);
  const [confirmRow,setConfirmRow]=useState<(typeof rows)[number]|null>(null);
