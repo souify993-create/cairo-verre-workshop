@@ -233,11 +233,11 @@ begin
 
   insert into public.cv_documents(
     id,document_type,document_number,document_date,status,customer_id,
-    customer_snapshot,total_ttc,source_kind,source_id,source_data,created_at,updated_at
+    customer_snapshot,total_ht,total_tva,total_ttc,source_kind,source_id,source_data,created_at,updated_at
   ) values (
     p_invoice_id::uuid,'facture',v_invoice_number,p_invoice_date,'issued',v_customer_id,
     coalesce(p_source_data->'customer',jsonb_build_object('name',v_customer)),
-    v_total,'grouped_customer_invoice',p_invoice_id,
+    round(v_total/1.2,2),round(v_total-round(v_total/1.2,2),2),v_total,'grouped_customer_invoice',p_invoice_id,
     coalesce(p_source_data,'{}'::jsonb) || jsonb_build_object(
       'invoiceNumber',v_invoice_number,'invoiceDate',p_invoice_date,
       'customerName',v_customer,'totalTTC',v_total
