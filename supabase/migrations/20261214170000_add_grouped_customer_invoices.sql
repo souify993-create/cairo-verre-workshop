@@ -103,7 +103,6 @@ declare
   v_alloc_order record;
   v_position integer := 0;
   v_count integer := 0;
-  v_order_line record;
 begin
   if auth.uid() is null
      or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'admin'
@@ -226,52 +225,24 @@ begin
     ),now(),now()
   );
 
-  for v_order_line in
-    select o.ordinality as order_position, l.value as line_data, 'glass'::text as line_kind,
-      coalesce(l.value->>'label','Vitrage') as label,
-      coalesce((l.value->>'quantity')::numeric,0) as quantity,
-      nullif(l.value->>'widthMm','')::numeric as width_mm,
-      nullif(l.value->>'heightMm','')::numeric as height_mm,
-      'm²'::text as unit,
-      coalesce((l.value->>'pricePerM2')::numeric,0) as unit_price,
-      coalesce((l.value->>'widthMm')::numeric,0)*coalesce((l.value->>'heightMm')::numeric,0)/1000000
-        * coalesce((l.value->>'quantity')::numeric,0)*coalesce((l.value->>'pricePerM2')::numeric,0) as line_total,
-      l.ordinality as line_position
-    from jsonb_array_elements(coalesce(p_source_data->'orders','[]'::jsonb)) with ordinality o(value,ordinality)
-    cross join lateral jsonb_array_elements(coalesce(o.value->'lines'->'glass','[]'::jsonb)) with ordinality l(value,ordinality)
-    union all
-    select o.ordinality,l.value,'service',
-      coalesce(l.value->>'name','Service'),
-      coalesce((l.value->>'quantity')::numeric,0),
-      nullif(l.value->>'widthMm','')::numeric,nullif(l.value->>'heightMm','')::numeric,
-      coalesce(l.value->>'unit',''),
-      coalesce((l.value->>'unitPrice')::numeric,0),
-      coalesce((l.value->>'quantity')::numeric,0)*coalesce((l.value->>'unitPrice')::numeric,0),
-      l.ordinality
-    from jsonb_array_elements(coalesce(p_source_data->'orders','[]'::jsonb)) with ordinality o(value,ordinality)
-    cross join lateral jsonb_array_elements(coalesce(o.value->'lines'->'services','[]'::jsonb)) with ordinality l(value,ordinality)
-    union all
-    select o.ordinality,l.value,'accessory',
-      coalesce(l.value->>'label','Accessoire'),
-      coalesce((l.value->>'quantity')::numeric,0),
-      null::numeric,null::numeric,'unité',
-      coalesce((l.value->>'unitPrice')::numeric,0),
-      coalesce((l.value->>'quantity')::numeric,0)*coalesce((l.value->>'unitPrice')::numeric,0),
-      l.ordinality
-    from jsonb_array_elements(coalesce(p_source_data->'orders','[]'::jsonb)) with ordinality o(value,ordinality)
-    cross join lateral jsonb_array_elements(coalesce(o.value->'lines'->'accessories','[]'::jsonb)) with ordinality l(value,ordinality)
-    order by 1,11
-  loop
-    insert into public.cv_document_lines(
-      document_id,line_kind,label,quantity,width_mm,height_mm,unit,unit_price,line_total,position,source_data
-    ) values (
-      p_invoice_id::uuid,v_order_line.line_kind,v_order_line.label,v_order_line.quantity,
-      v_order_line.width_mm,v_order_line.height_mm,v_order_line.unit,v_order_line.unit_price,
-      round(v_order_line.line_total,2),
-      ((v_order_line.order_position-1)*100000+v_order_line.line_position)::integer,
-      v_order_line.line_data
-    );
-  end loop;
+  insert into public.cv_document_lines(
+    document_id,line_kind,label,quantity,width_mm,height_mm,unit,unit_price,line_total,position,source_data
+  )
+  select
+    p_invoice_id::uuid,l.line_type,l.label,coalesce(l.quantity,l.pieces),
+    l.width_mm,l.height_mm,l.unit,
+    case when l.line_type='glass' then l.price_per_m2 else l.unit_price end,
+    round(case
+      when l.line_type='glass' then coalesce(l.width_mm,0)*coalesce(l.height_mm,0)/1000000
+        * coalesce(l.quantity,l.pieces,0)*coalesce(l.price_per_m2,0)
+      else coalesce(l.quantity,l.pieces,0)*coalesce(l.unit_price,0)
+    end,2),
+    row_number() over(order by io.position,
+      case l.line_type when 'glass' then 1 when 'service' then 2 else 3 end,l.position)::integer,
+    l.source_data
+  from public.cv_customer_invoice_orders io
+  join public.cv_order_lines l on l.order_id=io.order_id
+  where io.invoice_id=p_invoice_id;
 
   for v_order in
     select o.id, o.total_ttc
