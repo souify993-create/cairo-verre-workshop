@@ -186,7 +186,7 @@ begin
   end if;
 
   if round((
-    select coalesce(sum((p->>'amount')::numeric),0)
+    select coalesce(sum(round((p->>'amount')::numeric,2)),0)
     from jsonb_array_elements(p_payments) p
   ),2) <> v_total then
     raise exception 'Le total des moyens de paiement doit être exactement égal au total de la facture' using errcode = '22023';
