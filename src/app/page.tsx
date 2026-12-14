@@ -407,7 +407,7 @@ export default function Home(){
    if(selectedOrders.length===0)throw new Error("Sélectionnez au moins une commande.");
    const customerName=selectedOrders[0].customer.trim();
    if(selectedOrders.some(order=>customerKey(order.customer)!==customerKey(customerName)))throw new Error("Les commandes doivent appartenir au même client.");
-   if(selectedOrders.some(order=>order.status!=="delivered"||order.payments.some(payment=>payment.status!=="cancelled")||order.refunds.length>0))throw new Error("Une commande n'est plus admissible à la facturation.");
+   if(selectedOrders.some(order=>order.status!=="delivered"))throw new Error("Toutes les commandes doivent être livrées.");
    const total=selectedOrders.reduce((sum,order)=>sum+Math.round(order.totalTTC*100)/100,0);
    const paid=Math.round(payments.reduce((sum,payment)=>sum+payment.amount,0)*100)/100;
    if(Math.round(total*100)!==Math.round(paid*100))throw new Error("Le total des paiements doit égaler exactement le total TTC.");
