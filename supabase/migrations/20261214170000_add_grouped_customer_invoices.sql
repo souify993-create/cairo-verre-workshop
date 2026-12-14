@@ -363,7 +363,7 @@ begin
 
   if coalesce(trim(p_invoice_id),'') = ''
      or coalesce(jsonb_typeof(p_payments),'') <> 'array'
-     or case when jsonb_typeof(p_payments)='array' then jsonb_array_length(p_payments) not between 1 and 2 else true end then
+     or jsonb_array_length(p_payments) not between 1 and 2 then
     raise exception 'Informations de règlement invalides' using errcode = '22023';
   end if;
 
