@@ -472,8 +472,11 @@ export default function Home(){
    if(!row?.invoice_number)throw new Error("Le règlement a été traité, mais sa confirmation n'a pas été retournée. Vérifiez le compte avant de recommencer.");
    const invoice=groupedCustomerInvoices.find(item=>item.id===invoiceId);
    if(!invoice)throw new Error("Facture introuvable dans la liste chargée.");
-   setGroupedCustomerPayments(current=>[...payments.map(payment=>({id:payment.id,invoiceId,invoiceNumber:invoice.invoice_number,customer:invoice.customer_name,method:payment.method,amount:payment.amount,status:(payment.method==="Chèque"||payment.method==="Effet"?"pending":"confirmed") as GroupedCustomerInvoicePayment["status"],date:payment.date,...(payment.dueDate?{dueDate:payment.dueDate}:{}),...(payment.reference?{reference:payment.reference}:{})})),...current]);
-   const {data:allocationRows,error:allocationError}=await createSupabaseBrowserClient().from("cv_customer_invoice_payment_allocations").select("payment_id,invoice_id,order_id,amount").eq("invoice_id",invoiceId);
+   const supabase=createSupabaseBrowserClient();
+   const {data:latestPayments,error:paymentsError}=await supabase.from("cv_customer_invoice_payments").select("id,invoice_id,method,amount,status,payment_date,due_date,reference").eq("invoice_id",invoiceId);
+   if(paymentsError)throw paymentsError;
+   setGroupedCustomerPayments(current=>[...current.filter(payment=>payment.invoiceId!==invoiceId),...(latestPayments||[]).map((payment:any)=>({id:String(payment.id),invoiceId,invoiceNumber:invoice.invoice_number,customer:invoice.customer_name,method:payment.method as GroupedCustomerInvoicePayment["method"],amount:Number(payment.amount),status:payment.status as GroupedCustomerInvoicePayment["status"],date:String(payment.payment_date),...(payment.due_date?{dueDate:String(payment.due_date)}:{}),...(payment.reference?{reference:String(payment.reference)}:{})}))]);
+   const {data:allocationRows,error:allocationError}=await supabase.from("cv_customer_invoice_payment_allocations").select("payment_id,invoice_id,order_id,amount").eq("invoice_id",invoiceId);
    if(!allocationError)setGroupedPaymentAllocations(current=>[...current.filter(item=>item.invoice_id!==invoiceId),...(allocationRows||[]).map((item:any)=>({payment_id:String(item.payment_id),invoice_id:String(item.invoice_id),order_id:String(item.order_id),amount:Number(item.amount)}))]);else window.setTimeout(()=>window.location.reload(),300);
    alert("Règlement ajouté à la facture "+invoice.invoice_number+".");
    return true;
