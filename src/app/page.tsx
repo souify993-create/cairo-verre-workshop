@@ -381,7 +381,7 @@ export default function Home(){
     if(!data){alert("Ce règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");return false;}
     setGroupedCustomerPayments(current=>current.map(payment=>payment.id===paymentId?{...payment,status:"confirmed"}:payment));
    }else{
-    const {data,error}=await supabase.from("cv_customer_invoice_payments").delete().eq("id",paymentId).eq("status","pending").select("id").maybeSingle();
+    const {data,error}=await supabase.from("cv_customer_invoice_payments").delete().eq("id",paymentId).neq("status","cancelled").select("id").maybeSingle();
     if(error)throw error;
     if(!data){alert("Ce règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");return false;}
     setGroupedCustomerPayments(current=>current.filter(payment=>payment.id!==paymentId));
