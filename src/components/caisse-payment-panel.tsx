@@ -42,9 +42,7 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:Store
  const instrumentValid=(!instrument1||(reference1.trim()&&dueDate1))&&(!useSecond||!instrument2||(reference2.trim()&&dueDate2));
  const resetSelection=(name:string)=>{setCustomer(name);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");};
  const toggleOrder=(id:string)=>{setSelectedIds(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);setAmount1("");setAmount2("");};
- const printInvoice=(result:NonNullable<InvoiceResult>,chosen:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>{
-  const w=window.open("","_blank","width=900,height=750");
-  if(!w){alert("Autorisez les fenêtres contextuelles pour imprimer la facture.");return;}
+ const printInvoice=(w:Window,result:NonNullable<InvoiceResult>,chosen:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>{
   const rows=chosen.flatMap(o=>[
    ...o.lines.glass.map(g=>({label:g.label||"Vitrage",detail:(g.widthMm/1000).toFixed(2)+" × "+(g.heightMm/1000).toFixed(2)+" m",qty:String(g.quantity),unit:"m²",amount:g.widthMm*g.heightMm/1000000*g.quantity*g.pricePerM2})),
    ...o.lines.services.map(s=>({label:s.name,detail:"Commande "+o.number,qty:String(s.quantity),unit:s.unit,amount:s.quantity*s.unitPrice})),
@@ -86,11 +84,15 @@ export function CaissePaymentPanel({orders,onCreateGroupedInvoice}:{orders:Store
     <div className="draft-actions" style={{marginTop:16}}><button className="add-btn" disabled={saving||!selectedOrders.length||!exact||!instrumentValid||!date1||(useSecond&&!date2)} onClick={async()=>{
       if(saving||!exact||!instrumentValid)return;
       const payments:GroupedInvoicePaymentInput[]=[{id:crypto.randomUUID(),method:method1,amount:Math.round(parsed1*100)/100,date:date1,...(instrument1?{reference:reference1.trim(),dueDate:dueDate1}:{})},...(useSecond?[{id:crypto.randomUUID(),method:method2,amount:Math.round(parsed2*100)/100,date:date2,...(instrument2?{reference:reference2.trim(),dueDate:dueDate2}:{})}]:[])];
+      const printWindow=window.open("","_blank","width=900,height=750");
+      if(!printWindow){alert("Autorisez les fenêtres contextuelles pour imprimer la facture.");return;}
       setSaving(true);
       try{
        const result=await onCreateGroupedInvoice(selectedOrders,payments);
-       if(result){setInvoicedOrderIds(ids=>[...ids,...selectedOrders.map(order=>order.id)]);printInvoice(result,selectedOrders,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
-      }finally{setSaving(false);}
+       if(result){setInvoicedOrderIds(ids=>[...ids,...selectedOrders.map(order=>order.id)]);printInvoice(printWindow,result,selectedOrders,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
+       else printWindow.close();
+      }catch(error){printWindow.close();throw error;}
+      finally{setSaving(false);}
     }}>{saving?"Création de la facture…":"Créer la facture et encaisser"}</button></div>
    </div>}
   </>}
