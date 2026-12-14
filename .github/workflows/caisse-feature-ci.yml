@@ -1,4 +1,5 @@
 name: Cairo Verre grouped Caisse checks
+# Typecheck and unit tests only; this workflow never deploys the application.
 
 on:
   push:
