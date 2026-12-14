@@ -70,7 +70,15 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           sudo apt-get install -y postgresql-client-17
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            echo "::error::PostgreSQL 17 pg_dump binary was not installed."
+            exit 1
+          fi
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
           pg_dump --version
+          pg_restore --version
+          psql --version
           curl --fail --show-error --silent --location \
             "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" \
             --output "$RUNNER_TEMP/awscliv2.zip"
