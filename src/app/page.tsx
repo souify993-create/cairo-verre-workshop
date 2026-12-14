@@ -102,7 +102,7 @@ export default function Home(){
     rows.push(...(data||[]));
     if(!data||data.length<500)break;
    }
-   if(active)setSupplierNames([...new Map(rows.map(row=>[String(row.id),String(row.name||"").trim()]).filter(([,name])=>Boolean(name))).values()].sort((x,y)=>x.localeCompare(y,"fr")));
+   if(active)setSupplierNames([...new Map(rows.map(row=>[String(row.id),String(row.name||"").trim()] as const).filter(([,name])=>Boolean(name))).values()].sort((x,y)=>x.localeCompare(y,"fr")));
   };
   loadSuppliers().catch(error=>console.error("Chargement des fournisseurs impossible",error));
   return()=>{active=false;};
