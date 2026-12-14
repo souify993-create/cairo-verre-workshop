@@ -462,6 +462,81 @@ $function$;
 revoke all on function public.cv_add_grouped_customer_invoice_payments(text,jsonb) from public, anon;
 grant execute on function public.cv_add_grouped_customer_invoice_payments(text,jsonb) to authenticated;
 
+create or replace function public.cv_update_grouped_customer_invoice_payment(
+  p_payment_id text,
+  p_action text
+)
+returns table (
+  payment_id text,
+  invoice_id text,
+  status text,
+  amount numeric
+)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_invoice_id text;
+  v_status text;
+  v_amount numeric(14,2);
+begin
+  if auth.uid() is null
+     or coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') <> 'admin'
+     or coalesce(auth.jwt() -> 'app_metadata' ->> 'application', '') <> 'cairo-verre' then
+    raise exception 'Admin access required' using errcode = '42501';
+  end if;
+
+  if coalesce(trim(p_payment_id),'') = ''
+     or p_action not in ('confirmed','delete') then
+    raise exception 'Action de règlement invalide' using errcode = '22023';
+  end if;
+
+  select p.invoice_id into v_invoice_id
+  from public.cv_customer_invoice_payments p
+  where p.id=p_payment_id;
+
+  if not found then
+    raise exception 'Règlement introuvable' using errcode = 'P0002';
+  end if;
+
+  -- Serialize confirmations/deletions with balance collection on the invoice row.
+  perform i.id
+  from public.cv_customer_invoices i
+  where i.id=v_invoice_id
+  for update;
+
+  select p.status,p.amount into v_status,v_amount
+  from public.cv_customer_invoice_payments p
+  where p.id=p_payment_id and p.invoice_id=v_invoice_id
+  for update;
+
+  if not found then
+    raise exception 'Règlement déjà supprimé' using errcode = 'P0002';
+  end if;
+
+  if p_action='confirmed' then
+    if v_status='pending' then
+      update public.cv_customer_invoice_payments
+      set status='confirmed'
+      where id=p_payment_id;
+      v_status := 'confirmed';
+    elsif v_status is distinct from 'confirmed' then
+      raise exception 'Ce règlement ne peut plus être confirmé' using errcode = '22023';
+    end if;
+  else
+    delete from public.cv_customer_invoice_payments
+    where id=p_payment_id;
+    v_status := 'deleted';
+  end if;
+
+  return query select p_payment_id,v_invoice_id,v_status,v_amount;
+end;
+$function$;
+
+revoke all on function public.cv_update_grouped_customer_invoice_payment(text,text) from public, anon;
+grant execute on function public.cv_update_grouped_customer_invoice_payment(text,text) to authenticated;
+
 create or replace function public.cv_list_grouped_invoice_order_ids()
 returns table(order_ids text[])
 language plpgsql
