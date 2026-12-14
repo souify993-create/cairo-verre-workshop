@@ -422,8 +422,7 @@ export default function Home(){
    setGroupedCustomerInvoices(current=>[invoiceRecord,...current.filter(item=>item.id!==invoiceId)]);
    setGroupedCustomerPayments(current=>[...payments.map(payment=>({id:payment.id,invoiceId,invoiceNumber,customer:customerName,method:payment.method,amount:payment.amount,status:(payment.method==="Chèque"||payment.method==="Effet"?"pending":"confirmed") as GroupedCustomerInvoicePayment["status"],date:payment.date,...(payment.dueDate?{dueDate:payment.dueDate}:{}),...(payment.reference?{reference:payment.reference}:{})})),...current.filter(item=>!payments.some(payment=>payment.id===item.id))]);
    const {data:allocationRows,error:allocationError}=await createSupabaseBrowserClient().from("cv_customer_invoice_payment_allocations").select("payment_id,invoice_id,order_id,amount").eq("invoice_id",invoiceId);
-   if(allocationError)throw allocationError;
-   setGroupedPaymentAllocations(current=>[...current.filter(item=>item.invoice_id!==invoiceId),...(allocationRows||[]).map((item:any)=>({payment_id:String(item.payment_id),invoice_id:String(item.invoice_id),order_id:String(item.order_id),amount:Number(item.amount)}))]);
+   if(!allocationError)setGroupedPaymentAllocations(current=>[...current.filter(item=>item.invoice_id!==invoiceId),...(allocationRows||[]).map((item:any)=>({payment_id:String(item.payment_id),invoice_id:String(item.invoice_id),order_id:String(item.order_id),amount:Number(item.amount)}))]);
    alert("Facture "+invoiceNumber+" créée et règlement enregistré.");
    window.setTimeout(()=>window.location.reload(),250);
    return {invoiceId,invoiceNumber,invoiceDate,totalTTC:Number(row.total_ttc)};
