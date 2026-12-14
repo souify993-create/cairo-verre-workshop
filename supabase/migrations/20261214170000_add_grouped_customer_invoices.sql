@@ -99,6 +99,7 @@ declare
   v_available numeric(14,2);
   v_alloc numeric(14,2);
   v_order record;
+  v_alloc_order record;
   v_position integer := 0;
   v_count integer := 0;
 begin
@@ -113,6 +114,7 @@ begin
      or p_invoice_date is null
      or coalesce(array_length(p_order_ids,1),0) < 1
      or jsonb_typeof(p_payments) <> 'array'
+     or jsonb_typeof(coalesce(p_source_data,'{}'::jsonb)) <> 'object'
      or jsonb_array_length(p_payments) not between 1 and 2 then
     raise exception 'Informations de facture invalides' using errcode = '22023';
   end if;
@@ -216,7 +218,7 @@ begin
     );
 
     v_remaining := v_amount;
-    for v_order in
+    for v_alloc_order in
       select io.order_id, io.amount_ttc,
         coalesce((
           select sum(a.amount)
@@ -227,11 +229,11 @@ begin
       where io.invoice_id=p_invoice_id
       order by io.position
     loop
-      v_available := greatest(0,v_order.amount_ttc-v_order.already_allocated);
+      v_available := greatest(0,v_alloc_order.amount_ttc-v_alloc_order.already_allocated);
       v_alloc := least(v_remaining,v_available);
       if v_alloc > 0 then
         insert into public.cv_customer_invoice_payment_allocations(payment_id,invoice_id,order_id,amount)
-        values(v_payment_id,p_invoice_id,v_order.order_id,v_alloc);
+        values(v_payment_id,p_invoice_id,v_alloc_order.order_id,v_alloc);
         v_remaining := round(v_remaining-v_alloc,2);
       end if;
       exit when v_remaining <= 0.001;
