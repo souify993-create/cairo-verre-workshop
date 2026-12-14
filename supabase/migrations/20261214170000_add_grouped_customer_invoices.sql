@@ -149,6 +149,16 @@ begin
     raise exception 'Une commande sélectionnée possède déjà une facture' using errcode = '23505';
   end if;
 
+  if exists (
+    select 1 from public.cv_order_payments p
+    where p.order_id = any(p_order_ids) and p.status is distinct from 'cancelled'
+  ) or exists (
+    select 1 from public.cv_order_refunds r
+    where r.order_id = any(p_order_ids)
+  ) then
+    raise exception 'Une commande sélectionnée contient déjà un règlement ou un remboursement' using errcode = '23505';
+  end if;
+
   select round(sum(o.total_ttc),2), min(o.customer_name)
     into v_total, v_customer
   from public.cv_orders o
@@ -158,10 +168,10 @@ begin
     raise exception 'Le total de la facture doit être supérieur à zéro' using errcode = '22023';
   end if;
 
-  if abs((
+  if round((
     select coalesce(sum((p->>'amount')::numeric),0)
     from jsonb_array_elements(p_payments) p
-  ) - v_total) > 0.001 then
+  ),2) <> v_total then
     raise exception 'Le total des moyens de paiement doit être exactement égal au total de la facture' using errcode = '22023';
   end if;
 
