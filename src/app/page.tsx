@@ -119,7 +119,7 @@ export default function Home(){
    const first=Array.isArray(data)?data[0]:data;
    const ids=Array.isArray(first?.order_ids)?first.order_ids.map((id:string)=>String(id)):[];
    if(active)setGroupedInvoicedOrderIds(ids);
-  }).catch(error=>console.error("Chargement des commandes déjà facturées impossible",error));
+  },(error:unknown)=>console.error("Chargement des commandes déjà facturées impossible",error));
   return()=>{active=false;};
  },[isAdmin,cloudReady]);
  useEffect(()=>{
