@@ -3,12 +3,14 @@ import { areaM2, type AccessoryLine, type GlassLine, type ServiceLine } from "./
 export type InvoiceAllocationOrder = {
   id: string;
   number: string;
+  lineIds?: { glass: string[]; services: string[]; accessories: string[] };
   lines: { glass: GlassLine[]; services: ServiceLine[]; accessories: AccessoryLine[] };
 };
 
 export type AllocatedInvoiceLine = {
   orderId: string;
   orderNumber: string;
+  orderLineId: string;
   lineKind: "glass" | "service" | "accessory";
   sourceLineIndex: number;
   label: string;
@@ -23,6 +25,8 @@ export type AllocatedInvoiceLine = {
   originalAmount: number;
 };
 
+export type ExistingLineAllocation = { orderLineId: string; sourceQuantity: number; amount: number };
+
 /**
  * Allocates a requested invoice value over delivered orders and their original
  * lines in the order supplied by the caller. Partial lines are represented as
@@ -33,6 +37,7 @@ export type AllocatedInvoiceLine = {
 export function allocateGroupedInvoiceLines(
   orders: InvoiceAllocationOrder[],
   requestedTotal: number,
+  existingAllocations: ExistingLineAllocation[] = [],
 ): AllocatedInvoiceLine[] {
   if (!Number.isFinite(requestedTotal) || requestedTotal <= 0) {
     throw new Error("Le montant de la facture doit être supérieur à zéro.");
@@ -41,6 +46,7 @@ export function allocateGroupedInvoiceLines(
 
   const requestedCents = Math.round(requestedTotal * 100);
   const sourceLines: AllocatedInvoiceLine[] = [];
+  const existingByLine = new Map(existingAllocations.map(item => [item.orderLineId, item]));
 
   for (const order of orders) {
     for (const [index, line] of order.lines.glass.entries()) {
@@ -48,29 +54,42 @@ export function allocateGroupedInvoiceLines(
       const unitPrice = Number(line.pricePerM2);
       const billedQuantity = areaM2(Number(line.widthMm), Number(line.heightMm), quantity);
       const amount = Math.round(billedQuantity * unitPrice * 100) / 100;
-      if (amount > 0) sourceLines.push({
-        orderId: order.id, orderNumber: order.number, lineKind: "glass", sourceLineIndex: index,
+      const orderLineId = order.lineIds?.glass[index] ?? order.id + ":glass:" + (index + 1);
+      const previous = existingByLine.get(orderLineId);
+      const remainingSourceQuantity = Math.max(0, quantity - (previous?.sourceQuantity ?? 0));
+      const remainingAmount = Math.max(0, Math.round((amount - (previous?.amount ?? 0)) * 100) / 100);
+      const remainingDisplayQuantity = billedQuantity * (quantity > 0 ? remainingSourceQuantity / quantity : 0);
+      if (remainingAmount > 0 && remainingSourceQuantity > 0) sourceLines.push({
+        orderId: order.id, orderNumber: order.number, orderLineId, lineKind: "glass", sourceLineIndex: index,
         label: line.label || "Vitrage",
         detail: (Number(line.widthMm) / 1000).toFixed(2) + " × " + (Number(line.heightMm) / 1000).toFixed(2) + " m",
-        quantity: billedQuantity, unit: "m²", unitPrice, amount, originalQuantity: billedQuantity, sourceQuantity: quantity, allocatedSourceQuantity: quantity, originalAmount: amount,
+        quantity: remainingDisplayQuantity, unit: "m²", unitPrice, amount: remainingAmount, originalQuantity: billedQuantity, sourceQuantity: remainingSourceQuantity, allocatedSourceQuantity: remainingSourceQuantity, originalAmount: remainingAmount,
       });
     }
     for (const [index, line] of order.lines.services.entries()) {
       const quantity = Number(line.quantity);
       const unitPrice = Number(line.unitPrice);
       const amount = Math.round(quantity * unitPrice * 100) / 100;
-      if (amount > 0) sourceLines.push({
-        orderId: order.id, orderNumber: order.number, lineKind: "service", sourceLineIndex: index,
+      const orderLineId = order.lineIds?.services[index] ?? order.id + ":service:" + (index + 1);
+      const previous = existingByLine.get(orderLineId);
+      const remainingSourceQuantity = Math.max(0, quantity - (previous?.sourceQuantity ?? 0));
+      const remainingAmount = Math.max(0, Math.round((amount - (previous?.amount ?? 0)) * 100) / 100);
+      if (remainingAmount > 0 && remainingSourceQuantity > 0) sourceLines.push({
+        orderId: order.id, orderNumber: order.number, orderLineId, lineKind: "service", sourceLineIndex: index,
         label: line.name, detail: "", quantity, unit: line.unit, unitPrice, amount,
-        originalQuantity: quantity, sourceQuantity: quantity, allocatedSourceQuantity: quantity, originalAmount: amount,
+        originalQuantity: quantity, sourceQuantity: remainingSourceQuantity, allocatedSourceQuantity: remainingSourceQuantity, originalAmount: remainingAmount, amount: remainingAmount, quantity: remainingSourceQuantity,
       });
     }
     for (const [index, line] of order.lines.accessories.entries()) {
       const quantity = Number(line.quantity);
       const unitPrice = Number(line.unitPrice);
       const amount = Math.round(quantity * unitPrice * 100) / 100;
-      if (amount > 0) sourceLines.push({
-        orderId: order.id, orderNumber: order.number, lineKind: "accessory", sourceLineIndex: index,
+      const orderLineId = order.lineIds?.accessories[index] ?? order.id + ":accessory:" + (index + 1);
+      const previous = existingByLine.get(orderLineId);
+      const remainingSourceQuantity = Math.max(0, quantity - (previous?.sourceQuantity ?? 0));
+      const remainingAmount = Math.max(0, Math.round((amount - (previous?.amount ?? 0)) * 100) / 100);
+      if (remainingAmount > 0 && remainingSourceQuantity > 0) sourceLines.push({
+        orderId: order.id, orderNumber: order.number, orderLineId, lineKind: "accessory", sourceLineIndex: index,
         label: line.label || "Accessoire", detail: "", quantity, unit: "unité", unitPrice, amount,
         originalQuantity: quantity, originalAmount: amount,
       });
