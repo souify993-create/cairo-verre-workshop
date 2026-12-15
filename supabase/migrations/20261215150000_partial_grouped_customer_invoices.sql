@@ -244,7 +244,7 @@ begin
       v_expected_amount := round(v_original_amount*v_source_quantity/nullif(v_original_source_quantity,0),2);
     end if;
     v_expected_display_quantity := round(v_original_display_quantity*v_source_quantity/nullif(v_original_source_quantity,0),6);
-    if v_amount <> v_expected_amount or abs(v_display_quantity-v_expected_display_quantity)>0.00001 then
+    if abs(v_amount-v_expected_amount)>0.01 or abs(v_display_quantity-v_expected_display_quantity)>0.00001 then
       raise exception 'La quantité ou le montant partiel ne correspond pas à la ligne originale' using errcode = '22023';
     end if;
 
