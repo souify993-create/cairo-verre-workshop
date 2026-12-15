@@ -7,6 +7,7 @@ import { confirmRefund, markOrderDelivered, orderFromDraft, reviseDeliveredOrder
 import { deriveLedger } from "@/lib/ledger";
 import { decodeWorkshopStore, readWorkshopStore, writeWorkshopStore } from "@/lib/workshop-storage";
 import type { StoredOrder } from "@/lib/workshop";
+import type { AllocatedInvoiceLine } from "@/lib/grouped-invoice-allocation";
 import type { WorkshopStore, CustomerRecord, IndependentInvoiceRecord } from "@/lib/workshop-storage";
 import type { Draft } from "@/lib/storage";
 import { StockPanel } from "@/components/stock-panel";
@@ -424,28 +425,37 @@ export default function Home(){
   }catch(error){alert(error instanceof Error?error.message:"Erreur lors de la confirmation du devis.");}
   finally{setDeliverySaving(false);}
  };
-  const createGroupedCustomerInvoice=async(selectedOrders:StoredOrder[],payments:GroupedInvoicePaymentInput[])=>{
+  const createGroupedCustomerInvoice=async(selectedOrders:StoredOrder[],allocations:AllocatedInvoiceLine[],payments:GroupedInvoicePaymentInput[])=>{
   try{
-   if(selectedOrders.length===0)throw new Error("Sélectionnez au moins une commande.");
+   if(selectedOrders.length===0||allocations.length===0)throw new Error("Sélectionnez au moins une ligne à facturer.");
    const customerName=selectedOrders[0].customer.trim();
    if(selectedOrders.some(order=>customerKey(order.customer)!==customerKey(customerName)))throw new Error("Les commandes doivent appartenir au même client.");
    if(selectedOrders.some(order=>order.status!=="delivered"))throw new Error("Toutes les commandes doivent être livrées.");
-   const total=selectedOrders.reduce((sum,order)=>sum+Math.round(order.totalTTC*100)/100,0);
+   const allocatedOrderIds=[...new Set(allocations.map(line=>line.orderId))];
+   const invoicedOrders=selectedOrders.filter(order=>allocatedOrderIds.includes(order.id));
+   if(invoicedOrders.length!==allocatedOrderIds.length)throw new Error("Une ligne de facture ne correspond pas aux commandes sélectionnées.");
+   const total=Math.round(allocations.reduce((sum,line)=>sum+line.amount,0)*100)/100;
    const paid=Math.round(payments.reduce((sum,payment)=>sum+payment.amount,0)*100)/100;
    if(Math.round(total*100)!==Math.round(paid*100))throw new Error("Le total des paiements doit égaler exactement le total TTC.");
    const now=new Date();
    const invoiceDate=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
    const customerRecord=(workshop.customers||[]).find(item=>customerKey(item.name)===customerKey(customerName));
+   const allocationsPayload=allocations.map(line=>({
+    orderId:line.orderId,orderLineId:line.orderLineId,lineKind:line.lineKind,
+    allocatedSourceQuantity:line.allocatedSourceQuantity,quantity:line.quantity,amount:line.amount
+   }));
    const sourceData={
     customer:{name:customerName,phone:customerRecord?.phone||"",ice:customerRecord?.ice||"",rc:customerRecord?.rc||""},
-    orders:selectedOrders.map(order=>({id:order.id,number:order.number,customer:order.customer,createdAt:order.createdAt,totalTTC:order.totalTTC,lines:order.lines})),
+    orders:invoicedOrders.map(order=>({id:order.id,number:order.number,customer:order.customer,createdAt:order.createdAt,totalTTC:order.totalTTC,lines:order.lines})),
+    allocations:allocationsPayload,
     payments
    };
-   const {data,error}=await createSupabaseBrowserClient().rpc("cv_create_grouped_customer_invoice",{
+   const {data,error}=await createSupabaseBrowserClient().rpc("cv_create_partial_grouped_customer_invoice",{
     p_invoice_id:crypto.randomUUID(),
     p_customer_name:customerName,
     p_invoice_date:invoiceDate,
-    p_order_ids:selectedOrders.map(order=>order.id),
+    p_order_ids:allocatedOrderIds,
+    p_allocations:allocationsPayload,
     p_payments:payments,
     p_source_data:sourceData
    });
@@ -466,7 +476,6 @@ export default function Home(){
    return null;
   }
  };
-
  const collectGroupedInvoiceBalance=async(invoiceId:string,payments:GroupedInvoicePaymentInput[])=>{
   try{
    const {data,error}=await createSupabaseBrowserClient().rpc("cv_add_grouped_customer_invoice_payments",{p_invoice_id:invoiceId,p_payments:payments});
