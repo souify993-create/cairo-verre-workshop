@@ -235,3 +235,17 @@
 .secondary-inline-action{display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;margin-top:14px;padding:7px 11px;border:1px solid #d5e1ec;border-radius:8px;background:#f7fafd;color:#285b87;font:inherit;font-size:11px;font-weight:650;cursor:pointer;min-height:32px}.secondary-inline-action:hover{background:#edf5fc;border-color:#b9d2e8}.grouped-invoice-history-table th{padding:10px 12px;text-align:left;color:#657887;font-size:11px;white-space:nowrap}.grouped-invoice-history-table th:nth-child(4){text-align:right}.grouped-invoice-history-table td:last-child{border-right:1px solid #e7ecee;border-radius:0 9px 9px 0}.grouped-invoice-history-table td:first-child{border-left:1px solid #e7ecee;border-radius:9px 0 0 9px}@media(max-width:600px){.secondary-inline-action{margin-top:10px}}
 
 .payment-split-row{display:flex;align-items:center;margin:12px 0 2px}.payment-split-toggle{display:inline-flex;align-items:center;gap:7px;padding:5px 0;border:0;background:transparent;color:#55738e;font:inherit;font-size:11px;font-weight:600;cursor:pointer;transition:color .15s ease}.payment-split-toggle:hover{color:#174b80}.payment-split-symbol{display:inline-grid;place-items:center;width:19px;height:19px;border:1px solid #d9e5f0;border-radius:50%;font-size:13px;line-height:1;color:#2563a6;background:#f7fafd}.payment-split-toggle[aria-expanded="true"] .payment-split-symbol{background:#eaf3fc;border-color:#b9d2ed}.client-block{margin:18px 0 22px;padding:12px 14px;background:#f5f8fc;border-left:3px solid #2563a6;border-radius:4px}.order-ref{margin-top:5px;font-size:10px}
+
+
+/* Purchase deletion confirmation dialog */
+
+.purchase-delete-dialog{max-width:470px}
+.purchase-delete-dialog .app-dialog-icon{width:48px;height:48px;border-radius:15px;margin-bottom:17px;font-size:22px}
+.purchase-delete-dialog h3{font-size:19px;letter-spacing:-.2px}
+.purchase-delete-details{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;padding:15px 16px;margin:-5px 0 22px;border:1px solid #e7edf3;border-radius:12px;background:#f8fafc}
+.purchase-delete-details div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.purchase-delete-details span{font-size:11px;color:#718096}
+.purchase-delete-details strong{font-size:13px;color:#263f59;overflow-wrap:anywhere}
+.purchase-delete-dialog .app-dialog-actions{gap:9px;flex-wrap:wrap}
+.purchase-delete-dialog .app-dialog-actions button{min-height:40px}
+@media(max-width:480px){.purchase-delete-dialog{width:min(100%,420px)}.purchase-delete-dialog .app-dialog-actions{display:grid;grid-template-columns:1fr 1fr}.purchase-delete-dialog .app-dialog-actions button{padding:9px 10px;font-size:12px}}
