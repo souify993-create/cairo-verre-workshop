@@ -49,7 +49,7 @@ export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCrea
  const parsed1=Number(amount1),parsed2=Number(amount2);
  const valid1=amount1.trim()!==""&&Number.isFinite(parsed1)&&parsed1>0;
  const valid2=!useSecond||(amount2.trim()!==""&&Number.isFinite(parsed2)&&parsed2>0);
- const paymentTotal=valid1&&valid2?Math.round((parsed1+(useSecond?parsed2:0))*100)/100:0;
+ const paymentTotal=valid1&&valid2?(Math.round(parsed1*100)+(useSecond?Math.round(parsed2*100):0))/100:0;
  let allocationsPreview:AllocatedInvoiceLine[]=[];
  let allocationError="";
  if(paymentTotal>0&&selectedOrders.length){try{allocationsPreview=allocateGroupedInvoiceLines(selectedOrders.map(order=>({...order,lineIds:lineIdsByOrder[order.id]})),paymentTotal,selectedExistingAllocations);}catch(error){allocationError=error instanceof Error?error.message:"Répartition impossible.";}}
