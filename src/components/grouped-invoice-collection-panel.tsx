@@ -19,7 +19,7 @@ export function GroupedInvoiceCollectionPanel({invoices,payments,onCollect}:{inv
   return {...invoice,activeCount:active.length,remaining:Math.max(0,Math.round((Number(invoice.total_ttc)-paid)*100)/100)};
  }).filter(invoice=>invoice.remaining>0.009),[invoices,payments]);
  const selected=dueInvoices.find(invoice=>invoice.id===invoiceId)||dueInvoices[0];
- const slots=2;
+ const slots:number=2;
  const total=selected?.remaining||0;
  const parsed1=Number(amount1),parsed2=Number(amount2);
  const valid1=amount1.trim()!==""&&Number.isFinite(parsed1)&&parsed1>0;
