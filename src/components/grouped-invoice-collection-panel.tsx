@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import type { GroupedInvoicePaymentInput } from "@/components/caisse-payment-panel";
 
 type Invoice={id:string;invoice_number:string;customer_name:string;invoice_date:string;total_ttc:number};
-type ExistingPayment={id:string;invoiceId:string;invoiceNumber:string;customer:string;method:"Espèces"|"Virement"|"Chèque"|"Effet";amount:number;status:"pending"|"confirmed"|"cancelled";date:string;dueDate?:string;reference?:string};
+type ExistingPayment={id:string;invoiceId:string;invoiceNumber:string;customer:string;method:"Espèces"|"Virement"|"Chèque"|"Effet";amount:number;status:"pending"|"confirmed"|"cancelled"|"rejected";date:string;dueDate?:string;reference?:string};
 type Method=GroupedInvoicePaymentInput["method"];
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
@@ -14,7 +14,7 @@ export function GroupedInvoiceCollectionPanel({invoices,payments,onCollect}:{inv
  const [useSecond,setUseSecond]=useState(false),[method2,setMethod2]=useState<Method>("Virement"),[amount2,setAmount2]=useState(""),[date2,setDate2]=useState(today),[reference2,setReference2]=useState(""),[dueDate2,setDueDate2]=useState("");
  const [saving,setSaving]=useState(false);
  const dueInvoices=useMemo(()=>invoices.map(invoice=>{
-  const active=payments.filter(payment=>payment.invoiceId===invoice.id&&payment.status!=="cancelled");
+  const active=payments.filter(payment=>payment.invoiceId===invoice.id&&payment.status!=="cancelled"&&payment.status!=="rejected");
   const paid=active.reduce((sum,payment)=>sum+payment.amount,0);
   return {...invoice,activeCount:active.length,remaining:Math.max(0,Math.round((Number(invoice.total_ttc)-paid)*100)/100)};
  }).filter(invoice=>invoice.remaining>0.009),[invoices,payments]);
