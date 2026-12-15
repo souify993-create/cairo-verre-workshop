@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { allocateGroupedInvoiceLines } from "./grouped-invoice-allocation";
 
 const order = (id: string, number: string, amount: number) => ({
-  id, number,
+  id, number, totalTTC: amount,
   lines: { glass: [], services: [{ name: "Service", unit: "m²" as const, quantity: 1, unitPrice: amount }], accessories: [] },
 });
 
@@ -17,7 +17,7 @@ test("allocates across orders in supplied order and splits the last line", () =>
 
 test("splits glass by proportional billed surface while preserving dimensions and unit price", () => {
   const result = allocateGroupedInvoiceLines([{
-    id: "1", number: "C1",
+    id: "1", number: "C1", totalTTC: 1040.4,
     lines: { glass: [{ label: "Verre", widthMm: 1000, heightMm: 1000, quantity: 2, pricePerM2: 500 }], services: [], accessories: [] },
   }], 510);
   assert.equal(result.length, 1);
@@ -30,7 +30,7 @@ test("splits glass by proportional billed surface while preserving dimensions an
 
 test("allows fractional accessory quantity and exact cents", () => {
   const result = allocateGroupedInvoiceLines([{
-    id: "1", number: "C1",
+    id: "1", number: "C1", totalTTC: 1000,
     lines: { glass: [], services: [], accessories: [{ label: "Poignée", quantity: 1, unitPrice: 1000 }] },
   }], 333.33);
   assert.equal(result[0].quantity, 0.33333);
@@ -50,7 +50,7 @@ test("does not mutate source orders", () => {
 
 test("continues from previously invoiced source quantity on the next visit", () => {
   const source = {
-    id: "1", number: "C1",
+    id: "1", number: "C1", totalTTC: 1000,
     lines: { glass: [], services: [{ name: "Service", unit: "m²" as const, quantity: 1, unitPrice: 1000 }], accessories: [] },
   };
   const first = allocateGroupedInvoiceLines([source], 250);
