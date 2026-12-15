@@ -138,8 +138,6 @@ declare
   v_remaining_amount numeric(14,2);
   v_expected_amount numeric(14,2);
   v_expected_display_quantity numeric(14,6);
-  v_unit text;
-  v_unit_price numeric(14,4);
   v_order_alloc record;
 begin
   if auth.uid() is null
@@ -209,18 +207,17 @@ begin
     v_display_quantity := round((v_allocation->>'quantity')::numeric,6);
     v_amount := round((v_allocation->>'amount')::numeric,2);
 
-    select l.line_type,coalesce(l.quantity,l.pieces),l.width_mm,l.height_mm,l.unit,
-      case when l.line_type='glass' then l.price_per_m2 else l.unit_price end,
+    select l.line_type,coalesce(l.quantity,l.pieces),
       case when l.line_type='glass'
         then (coalesce(l.width_mm,0)+20)*(coalesce(l.height_mm,0)+20)/1000000*coalesce(l.quantity,l.pieces,0)
-        else coalesce(l.quantity,l.pieces,0)
+        else coalesce(l.quantity,l.pieces)
       end,
       round(case when l.line_type='glass'
         then (coalesce(l.width_mm,0)+20)*(coalesce(l.height_mm,0)+20)/1000000
           * coalesce(l.quantity,l.pieces,0)*coalesce(l.price_per_m2,0)
         else coalesce(l.quantity,l.pieces,0)*coalesce(l.unit_price,0)
       end,2)
-    into v_line_type,v_original_source_quantity,v_unit,v_unit_price,v_original_display_quantity,v_original_amount
+    into v_line_type,v_original_source_quantity,v_original_display_quantity,v_original_amount
     from public.cv_order_lines l
     where l.id=v_line_id and l.order_id=v_order_id
     for update;
