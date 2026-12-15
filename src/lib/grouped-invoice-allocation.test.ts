@@ -57,6 +57,7 @@ test("continues from previously invoiced source quantity on the next visit", () 
   assert.equal(first[0].allocatedSourceQuantity, 0.25);
   const second = allocateGroupedInvoiceLines([source], 750, [{
     orderLineId: first[0].orderLineId,
+    orderId: first[0].orderId,
     sourceQuantity: first[0].allocatedSourceQuantity,
     amount: first[0].amount,
   }]);
