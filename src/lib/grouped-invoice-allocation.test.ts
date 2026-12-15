@@ -47,3 +47,19 @@ test("does not mutate source orders", () => {
   allocateGroupedInvoiceLines([source], 250);
   assert.deepEqual(source, before);
 });
+
+test("continues from previously invoiced source quantity on the next visit", () => {
+  const source = {
+    id: "1", number: "C1",
+    lines: { glass: [], services: [{ name: "Service", unit: "m²" as const, quantity: 1, unitPrice: 1000 }], accessories: [] },
+  };
+  const first = allocateGroupedInvoiceLines([source], 250);
+  assert.equal(first[0].allocatedSourceQuantity, 0.25);
+  const second = allocateGroupedInvoiceLines([source], 750, [{
+    orderLineId: first[0].orderLineId,
+    sourceQuantity: first[0].allocatedSourceQuantity,
+    amount: first[0].amount,
+  }]);
+  assert.equal(second[0].amount, 750);
+  assert.equal(second[0].quantity, 0.75);
+});
