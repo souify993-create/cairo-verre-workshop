@@ -26,7 +26,6 @@ export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCrea
  const [customerQuery,setCustomerQuery]=useState("");
  const [customerPickerOpen,setCustomerPickerOpen]=useState(false);
  const [selectedIds,setSelectedIds]=useState<string[]>([]);
- const [invoiceAmount,setInvoiceAmount]=useState("");
  const [method1,setMethod1]=useState<Method>("Espèces");
  const [amount1,setAmount1]=useState("");
  const [date1,setDate1]=useState(today);
@@ -47,19 +46,18 @@ export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCrea
  const selectedOrderIds=new Set(selectedOrders.map(order=>order.id));
  const selectedExistingAllocations=existingLineAllocations.filter(item=>selectedOrderIds.has(item.orderId));
  const total=Math.max(0,Math.round((selectedOrders.reduce((sum,o)=>sum+Math.round(o.totalTTC*100)/100,0)-selectedExistingAllocations.reduce((sum,item)=>sum+item.amount,0))*100)/100);
- const parsedInvoiceAmount=Number(invoiceAmount);
- let allocationsPreview:AllocatedInvoiceLine[]=[];
- let allocationError="";
- if(invoiceAmount.trim()&&Number.isFinite(parsedInvoiceAmount)&&parsedInvoiceAmount>0&&selectedOrders.length){try{allocationsPreview=allocateGroupedInvoiceLines(selectedOrders.map(order=>({...order,lineIds:lineIdsByOrder[order.id]})),parsedInvoiceAmount,selectedExistingAllocations);}catch(error){allocationError=error instanceof Error?error.message:"Répartition impossible.";}}
  const parsed1=Number(amount1),parsed2=Number(amount2);
  const valid1=amount1.trim()!==""&&Number.isFinite(parsed1)&&parsed1>0;
  const valid2=!useSecond||(amount2.trim()!==""&&Number.isFinite(parsed2)&&parsed2>0);
- const exact=valid1&&valid2&&Math.round((parsed1+(useSecond?parsed2:0))*100)===Math.round(parsedInvoiceAmount*100);
+ const paymentTotal=valid1&&valid2?Math.round((parsed1+(useSecond?parsed2:0))*100)/100:0;
+ let allocationsPreview:AllocatedInvoiceLine[]=[];
+ let allocationError="";
+ if(paymentTotal>0&&selectedOrders.length){try{allocationsPreview=allocateGroupedInvoiceLines(selectedOrders.map(order=>({...order,lineIds:lineIdsByOrder[order.id]})),paymentTotal,selectedExistingAllocations);}catch(error){allocationError=error instanceof Error?error.message:"Répartition impossible.";}}
  const instrument1=method1==="Chèque"||method1==="Effet",instrument2=method2==="Chèque"||method2==="Effet";
  const instrumentValid=(!instrument1||(reference1.trim()&&dueDate1))&&(!useSecond||!instrument2||(reference2.trim()&&dueDate2));
- const resetSelection=(name:string)=>{setCustomer(name);setCustomerQuery(name);setCustomerPickerOpen(false);setSelectedIds([]);setInvoiceAmount("");setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");};
+ const resetSelection=(name:string)=>{setCustomer(name);setCustomerQuery(name);setCustomerPickerOpen(false);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");};
  const customerMatches=customers.filter(name=>name.toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g,"").includes(customerQuery.trim().toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g,"")));
- const toggleOrder=(id:string)=>{setSelectedIds(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);setInvoiceAmount("");setAmount1("");setAmount2("");};
+ const toggleOrder=(id:string)=>{setSelectedIds(ids=>ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);setAmount1("");setAmount2("");};
  const printInvoice=(w:Window,result:NonNullable<InvoiceResult>,chosen:StoredOrder[],allocations:AllocatedInvoiceLine[]|null,payments:GroupedInvoicePaymentInput[])=>{
   const rawRows=allocations?allocations.map(line=>({label:line.label,detail:line.detail,qty:line.quantity,unit:line.unit,unitPrice:line.unitPrice,amount:line.amount})):chosen.flatMap(order=>[...order.lines.glass.map(line=>({label:line.label||"Vitrage",detail:(line.widthMm/1000).toFixed(2)+" × "+(line.heightMm/1000).toFixed(2)+" m",qty:Number(line.quantity),unit:"m²",unitPrice:Number(line.pricePerM2),amount:Number(line.quantity)*Number(line.pricePerM2)})),...order.lines.services.map(line=>({label:line.name,detail:"",qty:Number(line.quantity),unit:line.unit,unitPrice:Number(line.unitPrice),amount:Number(line.quantity)*Number(line.unitPrice)})),...order.lines.accessories.map(line=>({label:line.label,detail:"",qty:Number(line.quantity),unit:"unité",unitPrice:Number(line.unitPrice),amount:Number(line.quantity)*Number(line.unitPrice)}))]);
   const groupedRows=new Map<string,{label:string;detail:string;qty:number;unit:string;unitPrice:number;amount:number}>();
@@ -89,7 +87,6 @@ export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCrea
    </div>}
    {selectedOrders.length>0&&<div style={{marginTop:18}}>
     <div className="summary-line"><span>Valeur encore disponible · {selectedOrders.length} commande(s)</span><strong>{money(total)}</strong></div>
-    <label className="field" style={{marginTop:12}}><span>Montant de la nouvelle facture (DH)</span><input className="text-input" type="number" min="0.01" max={total} step="0.01" value={invoiceAmount} onChange={e=>setInvoiceAmount(e.target.value)} placeholder={money(parsedInvoiceAmount>0?parsedInvoiceAmount:total)}/></label>
     {allocationError&&<p className="local-note">{allocationError}</p>}
     {allocationsPreview.length>0&&<div style={{marginTop:12,overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr><th>Commande</th><th>Désignation</th><th>Quantité facturée</th><th style={{textAlign:"right"}}>Montant</th></tr></thead><tbody>{allocationsPreview.map((line,index)=><tr key={line.orderLineId+":"+index}><td>{line.orderNumber}</td><td>{line.label}</td><td>{new Intl.NumberFormat("fr-MA",{maximumFractionDigits:6}).format(line.quantity)} {line.unit}</td><td style={{textAlign:"right"}}>{money(line.amount)}</td></tr>)}</tbody></table><div className="summary-line"><span>Total des lignes prévues</span><strong>{money(allocationsPreview.reduce((sum,line)=>sum+line.amount,0))}</strong></div></div>}
     <div className="form-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:14,marginTop:14}}>
@@ -105,17 +102,18 @@ export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCrea
      <label className="field"><span>Date</span><input className="text-input" type="date" value={date2} onChange={e=>setDate2(e.target.value)}/></label>
      {instrument2&&<><label className="field"><span>Référence du {method2}</span><input className="text-input" value={reference2} onChange={e=>setReference2(e.target.value)}/></label><label className="field"><span>Échéance</span><input className="text-input" type="date" value={dueDate2} onChange={e=>setDueDate2(e.target.value)}/></label></>}
     </div>}
-    <div className="summary-line" style={{marginTop:16}}><span>Total des moyens de paiement</span><strong style={{color:exact?"#167b55":"#b84d45"}}>{money((Number.isFinite(parsed1)?parsed1:0)+(useSecond&&Number.isFinite(parsed2)?parsed2:0))}</strong></div>
-    {!exact&&<p className="local-note">Le total des paiements doit être exactement égal au total TTC de la facture, au centime près.</p>}
-    <div className="draft-actions" style={{marginTop:16}}><button className="add-btn" disabled={saving||!selectedOrders.length||!allocationsPreview.length||!exact||!instrumentValid||!date1||(useSecond&&!date2)} onClick={async()=>{
-      if(saving||!exact||!instrumentValid)return;
+    <div className="summary-line" style={{marginTop:16}}><span>Montant de la facture générée</span><strong style={{color:allocationsPreview.length?"#167b55":"#b84d45"}}>{money(paymentTotal)}</strong></div>
+    {allocationError&&<p className="local-note">{allocationError}</p>}
+    {!paymentTotal&&<p className="local-note">Saisissez le montant payé : la facture sera générée automatiquement pour ce même montant.</p>}
+    <div className="draft-actions" style={{marginTop:16}}><button className="add-btn" disabled={saving||!selectedOrders.length||!allocationsPreview.length||!valid1||!valid2||!instrumentValid||!date1||(useSecond&&!date2)} onClick={async()=>{
+      if(saving||!valid1||!valid2||!allocationsPreview.length||!instrumentValid)return;
       const payments:GroupedInvoicePaymentInput[]=[{id:crypto.randomUUID(),method:method1,amount:Math.round(parsed1*100)/100,date:date1,...(instrument1?{reference:reference1.trim(),dueDate:dueDate1}:{})},...(useSecond?[{id:crypto.randomUUID(),method:method2,amount:Math.round(parsed2*100)/100,date:date2,...(instrument2?{reference:reference2.trim(),dueDate:dueDate2}:{})}]:[])];
       const printWindow=window.open("","_blank","width=900,height=750");
       if(!printWindow){alert("Autorisez les fenêtres contextuelles pour imprimer la facture.");return;}
       setSaving(true);
       try{
        const result=await onCreateGroupedInvoice(selectedOrders,allocationsPreview,payments);
-       if(result){onInvoicedOrderIdsChange?.([...new Set([...groupedTouchedOrderIds,...allocationsPreview.map(line=>line.orderId)])]);printInvoice(printWindow,result,selectedOrders,allocationsPreview,payments);setSelectedIds([]);setInvoiceAmount("");setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
+       if(result){onInvoicedOrderIdsChange?.([...new Set([...groupedTouchedOrderIds,...allocationsPreview.map(line=>line.orderId)])]);printInvoice(printWindow,result,selectedOrders,allocationsPreview,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
        else printWindow.close();
       }catch(error){printWindow.close();throw error;}
       finally{setSaving(false);}
