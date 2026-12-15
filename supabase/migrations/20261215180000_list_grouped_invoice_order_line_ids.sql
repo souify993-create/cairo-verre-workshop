@@ -1,5 +1,5 @@
 create or replace function public.cv_list_grouped_invoice_order_line_ids()
-returns table(order_id text,line_id text,line_type text,position integer)
+returns table(order_id text,line_id text,line_type text,line_position integer)
 language plpgsql
 security definer
 set search_path to ''
