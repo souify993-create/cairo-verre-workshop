@@ -18,6 +18,8 @@ export type AllocatedInvoiceLine = {
   unitPrice: number;
   amount: number;
   originalQuantity: number;
+  sourceQuantity: number;
+  allocatedSourceQuantity: number;
   originalAmount: number;
 };
 
@@ -50,7 +52,7 @@ export function allocateGroupedInvoiceLines(
         orderId: order.id, orderNumber: order.number, lineKind: "glass", sourceLineIndex: index,
         label: line.label || "Vitrage",
         detail: (Number(line.widthMm) / 1000).toFixed(2) + " × " + (Number(line.heightMm) / 1000).toFixed(2) + " m",
-        quantity: billedQuantity, unit: "m²", unitPrice, amount, originalQuantity: billedQuantity, originalAmount: amount,
+        quantity: billedQuantity, unit: "m²", unitPrice, amount, originalQuantity: billedQuantity, sourceQuantity: quantity, allocatedSourceQuantity: quantity, originalAmount: amount,
       });
     }
     for (const [index, line] of order.lines.services.entries()) {
@@ -60,7 +62,7 @@ export function allocateGroupedInvoiceLines(
       if (amount > 0) sourceLines.push({
         orderId: order.id, orderNumber: order.number, lineKind: "service", sourceLineIndex: index,
         label: line.name, detail: "", quantity, unit: line.unit, unitPrice, amount,
-        originalQuantity: quantity, originalAmount: amount,
+        originalQuantity: quantity, sourceQuantity: quantity, allocatedSourceQuantity: quantity, originalAmount: amount,
       });
     }
     for (const [index, line] of order.lines.accessories.entries()) {
@@ -91,9 +93,13 @@ export function allocateGroupedInvoiceLines(
     const quantity = allocatedCents === sourceCents
       ? source.quantity
       : Math.round(source.quantity * ratio * 1_000_000) / 1_000_000;
+    const allocatedSourceQuantity = allocatedCents === sourceCents
+      ? source.sourceQuantity
+      : Math.round(source.sourceQuantity * ratio * 1_000_000) / 1_000_000;
     allocations.push({
       ...source,
       quantity,
+      allocatedSourceQuantity,
       amount: allocatedCents / 100,
     });
     remainingCents -= allocatedCents;
