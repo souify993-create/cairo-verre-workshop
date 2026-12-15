@@ -64,3 +64,20 @@ test("continues from previously invoiced source quantity on the next visit", () 
   assert.equal(second[0].amount, 750);
   assert.equal(second[0].quantity, 0.75);
 });
+
+test("reconciles per-line cent rounding to the canonical order total", () => {
+  const source = {
+    id: "rounding", number: "C-rounding", totalTTC: 0.67,
+    lines: {
+      glass: [],
+      services: [
+        { name: "Service A", unit: "m²" as const, quantity: 1, unitPrice: 0.335 },
+        { name: "Service B", unit: "m²" as const, quantity: 1, unitPrice: 0.335 },
+      ],
+      accessories: [],
+    },
+  };
+  const result = allocateGroupedInvoiceLines([source], 0.67);
+  assert.deepEqual(result.map(line => line.amount), [0.34, 0.33]);
+  assert.equal(result.reduce((sum, line) => sum + line.amount, 0), 0.67);
+});
