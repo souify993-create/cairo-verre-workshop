@@ -33,7 +33,7 @@ import { IndependentInvoicePanel } from "@/components/independent-invoice-panel"
 const DEMO_MODE = false;
 const nav=[{label:"Calcul",icon:Calculator},{label:"List commandes",icon:ClipboardList},{label:"La caisse",icon:Wallet},{label:"Journalier",icon:FileText},{label:"Chèque et effet",icon:ClipboardList},{label:"Clients & fournisseurs",icon:Users},{label:"Achat",icon:Package},{label:"Personnel",icon:Users},{label:"Stock",icon:Package},{label:"Dépense",icon:Wallet},{label:"Facture indépendante",icon:FileText}];
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
-type GroupedCustomerInvoicePayment = {id:string;invoiceId:string;invoiceNumber:string;customer:string;method:"Espèces"|"Virement"|"Chèque"|"Effet";amount:number;status:"pending"|"confirmed"|"cancelled";date:string;dueDate?:string;reference?:string};
+type GroupedCustomerInvoicePayment = {id:string;invoiceId:string;invoiceNumber:string;customer:string;method:"Espèces"|"Virement"|"Chèque"|"Effet";amount:number;status:"pending"|"confirmed"|"cancelled"|"rejected";date:string;dueDate?:string;reference?:string};
 type GroupedCustomerInvoiceRow = {id:string;invoice_number:string;customer_name:string;invoice_date:string;total_ttc:number;source_data?:any};
 type GroupedPaymentAllocation = {payment_id:string;invoice_id:string;order_id:string;amount:number};
 function serviceCode(name:string){const key=name.trim().toLocaleUpperCase("fr");if(key==="RTC TOTAL")return {main:"REC",sub:"T"};if(key.startsWith("RCT "))return {main:"REC",sub:key.includes("1 FACE")?"1F":key.includes("2 FACE")?"2F":"3F"};if(key==="BISAUTAGE")return {main:"BIS",sub:""};if(key==="BP")return {main:"BP",sub:""};if(key.startsWith("VID "))return {main:"VID",sub:key.replace("VID ","")};if(key.startsWith("COULLAGE "))return {main:"COU",sub:key.replace("COULLAGE ","")};if(key.startsWith("ASSEMBLAGE "))return {main:"ASS",sub:key.replace("ASSEMBLAGE ","").slice(0,4)};if(key==="SABLAGE")return {main:"SAB",sub:""};if(key==="DESSIN")return {main:"DES",sub:""};return {main:key.slice(0,3),sub:""};}
@@ -153,7 +153,7 @@ export default function Home(){
   const invoiceById=new Map(groupedCustomerInvoices.map(invoice=>[invoice.id,invoice]));
   for(const allocation of groupedPaymentAllocations){
    const payment=paymentById.get(allocation.payment_id),invoice=invoiceById.get(allocation.invoice_id);
-   if(!payment||!invoice||payment.status==="cancelled")continue;
+   if(!payment||!invoice||(payment.status==="cancelled"||payment.status==="rejected"))continue;
    const key=normalize(invoice.customer_name);
    const current=balances.get(key)||{customer:invoice.customer_name,total:0,paid:0,remaining:0,credit:0};
    current.paid+=allocation.amount;
@@ -165,7 +165,7 @@ export default function Home(){
  },[baseLedger,groupedCustomerInvoices,groupedCustomerPayments,groupedPaymentAllocations]);
  const groupedOrderPaid=useMemo(()=>{
   const statuses=new Map(groupedCustomerPayments.map(payment=>[payment.id,payment.status]));
-  return groupedPaymentAllocations.filter(allocation=>statuses.get(allocation.payment_id)!=="cancelled").map(allocation=>({orderId:allocation.order_id,amount:allocation.amount}));
+  return groupedPaymentAllocations.filter(allocation=>statuses.get(allocation.payment_id)!=="cancelled"&&statuses.get(allocation.payment_id)!=="rejected").map(allocation=>({orderId:allocation.order_id,amount:allocation.amount}));
  },[groupedCustomerPayments,groupedPaymentAllocations]);
  const customerSupplierCashMovements=useMemo(()=>[
   ...ledger.cashMovements,
@@ -391,15 +391,15 @@ export default function Home(){
  const updateSupplierInvoice=async(invoice:WorkshopStore["supplierInvoices"][number])=>{const additions=supplierAccessoryPurchases(invoice);const saved=await saveWorkshop({...workshop,supplierInvoices:workshop.supplierInvoices.map(x=>x.id===invoice.id?invoice:x),accessoryPurchases:[...workshop.accessoryPurchases.filter(p=>p.supplierInvoiceId!==invoice.id),...additions]});if(saved)rememberSupplier(invoice.supplier);return saved;};
  const addSupplierPayment=async(invoiceId:string,payment:import("@/lib/workshop-storage").SupplierPayment)=>{try{const {error}=await createSupabaseBrowserClient().rpc("cv_add_supplier_payment",{p_invoice_id:invoiceId,p_payment:payment});if(error)throw error;window.setTimeout(()=>window.location.reload(),100);return true;}catch(error){alert("Impossible d’enregistrer le règlement fournisseur : "+(error instanceof Error?error.message:"Erreur de synchronisation."));return false;}};
  const updateOrderRecord=async(order:StoredOrder)=>saveWorkshop({...workshop,orders:workshop.orders.map(x=>x.id===order.id?order:x)});
- const updateGroupedCustomerPayment=async(paymentId:string,action:"confirmed"|"delete")=>{
+ const updateGroupedCustomerPayment=async(paymentId:string,action:"confirmed"|"rejected"|"delete")=>{
   try{
    const supabase=createSupabaseBrowserClient();
    const {data,error}=await supabase.rpc("cv_update_grouped_customer_invoice_payment",{p_payment_id:paymentId,p_action:action});
    if(error)throw error;
    const row=Array.isArray(data)?data[0]:data;
    if(!row?.payment_id)throw new Error("Le règlement a déjà été modifié. Rechargez la page pour voir son état actuel.");
-   if(action==="confirmed"){
-    setGroupedCustomerPayments(current=>current.map(payment=>payment.id===paymentId?{...payment,status:"confirmed"}:payment));
+   if(action==="confirmed"||action==="rejected"){
+    setGroupedCustomerPayments(current=>current.map(payment=>payment.id===paymentId?{...payment,status:action}:payment));
    }else{
     setGroupedCustomerPayments(current=>current.filter(payment=>payment.id!==paymentId));
     setGroupedPaymentAllocations(current=>current.filter(allocation=>allocation.payment_id!==paymentId));
