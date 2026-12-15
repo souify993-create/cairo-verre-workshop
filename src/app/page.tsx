@@ -114,6 +114,17 @@ export default function Home(){
  useEffect(()=>{
   if(!isAdmin||!cloudReady||DEMO_MODE)return;
   let active=true;
+  void createSupabaseBrowserClient().rpc("cv_list_grouped_invoice_order_ids_with_any").then(({data,error}:any)=>{
+   if(error)throw error;
+   const first=Array.isArray(data)?data[0]:data;
+   const ids=Array.isArray(first?.order_ids)?first.order_ids.map((id:string)=>String(id)):[];
+   if(active)setGroupedInvoicedOrderIds(ids);
+  }).catch(error=>console.error("Chargement des commandes déjà facturées impossible",error));
+  return()=>{active=false;};
+ },[isAdmin,cloudReady]);
+ useEffect(()=>{
+  if(!isAdmin||!cloudReady||DEMO_MODE)return;
+  let active=true;
   const loadGroupedInvoices=async()=>{
    const supabase:any=createSupabaseBrowserClient();
    // Supabase REST returns a limited page by default. Read every page so invoice,
