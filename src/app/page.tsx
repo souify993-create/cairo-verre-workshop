@@ -440,10 +440,7 @@ export default function Home(){
    const now=new Date();
    const invoiceDate=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
    const customerRecord=(workshop.customers||[]).find(item=>customerKey(item.name)===customerKey(customerName));
-   const allocationsPayload=allocations.map(line=>({
-    orderId:line.orderId,orderLineId:line.orderLineId,lineKind:line.lineKind,
-    allocatedSourceQuantity:line.allocatedSourceQuantity,quantity:line.quantity,amount:line.amount
-   }));
+   const allocationsPayload=allocations.map(line=>({...line}));
    const sourceData={
     customer:{name:customerName,phone:customerRecord?.phone||"",ice:customerRecord?.ice||"",rc:customerRecord?.rc||""},
     orders:invoicedOrders.map(order=>({id:order.id,number:order.number,customer:order.customer,createdAt:order.createdAt,totalTTC:order.totalTTC,lines:order.lines})),
