@@ -476,3 +476,27 @@ revoke all on function public.cv_list_grouped_invoice_order_ids() from public;
 grant execute on function public.cv_list_grouped_invoice_order_ids() to authenticated;
 revoke all on function public.cv_add_grouped_customer_invoice_payments(text,jsonb) from public;
 grant execute on function public.cv_add_grouped_customer_invoice_payments(text,jsonb) to authenticated;
+
+
+create or replace function public.cv_list_grouped_invoice_line_allocations()
+returns table(order_line_id text,order_id text,source_quantity numeric,amount_ttc numeric)
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  if auth.uid() is null
+     or coalesce(auth.jwt() -> 'app_metadata' ->> 'role','') <> 'admin'
+     or coalesce(auth.jwt() -> 'app_metadata' ->> 'application','') <> 'cairo-verre' then
+    raise exception 'Admin access required' using errcode='42501';
+  end if;
+  return query
+  select a.order_line_id,a.order_id,
+    round(sum(a.source_quantity),6),round(sum(a.amount_ttc),2)
+  from public.cv_customer_invoice_line_allocations a
+  group by a.order_line_id,a.order_id;
+end;
+$function$;
+
+revoke all on function public.cv_list_grouped_invoice_line_allocations() from public;
+grant execute on function public.cv_list_grouped_invoice_line_allocations() to authenticated;
