@@ -3,6 +3,7 @@ import { areaM2, type AccessoryLine, type GlassLine, type ServiceLine } from "./
 export type InvoiceAllocationOrder = {
   id: string;
   number: string;
+  totalTTC?: number;
   lineIds?: { glass: string[]; services: string[]; accessories: string[] };
   lines: { glass: GlassLine[]; services: ServiceLine[]; accessories: AccessoryLine[] };
 };
@@ -49,6 +50,7 @@ export function allocateGroupedInvoiceLines(
   const existingByLine = new Map(existingAllocations.map(item => [item.orderLineId, item]));
 
   for (const order of orders) {
+    const orderStart = sourceLines.length;
     for (const [index, line] of order.lines.glass.entries()) {
       const quantity = Number(line.quantity);
       const unitPrice = Number(line.pricePerM2);
@@ -93,6 +95,23 @@ export function allocateGroupedInvoiceLines(
         label: line.label || "Accessoire", detail: "", quantity: remainingSourceQuantity, unit: "unité", unitPrice, amount: remainingAmount,
         originalQuantity: quantity, sourceQuantity: remainingSourceQuantity, allocatedSourceQuantity: remainingSourceQuantity, originalAmount: remainingAmount,
       });
+    }
+    if (Number.isFinite(order.totalTTC)) {
+      const previouslyInvoicedCents = existingAllocations
+        .filter(item => item.orderId === order.id)
+        .reduce((sum, item) => sum + Math.round(item.amount * 100), 0);
+      const remainingOrderCents = Math.round(Number(order.totalTTC) * 100) - previouslyInvoicedCents;
+      const orderLines = sourceLines.slice(orderStart);
+      const remainingLinesCents = orderLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
+      const roundingAdjustment = remainingOrderCents - remainingLinesCents;
+      if (roundingAdjustment !== 0 && orderLines.length) {
+        const lastLine = orderLines[orderLines.length - 1];
+        const adjustedAmount = Math.round((lastLine.amount * 100) + roundingAdjustment) / 100;
+        if (adjustedAmount > 0) {
+          lastLine.amount = adjustedAmount;
+          lastLine.originalAmount = Math.round((lastLine.originalAmount * 100) + roundingAdjustment) / 100;
+        }
+      }
     }
   }
 
