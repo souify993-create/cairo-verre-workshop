@@ -76,8 +76,8 @@ export function allocateGroupedInvoiceLines(
       const remainingAmount = Math.max(0, Math.round((amount - (previous?.amount ?? 0)) * 100) / 100);
       if (remainingAmount > 0 && remainingSourceQuantity > 0) sourceLines.push({
         orderId: order.id, orderNumber: order.number, orderLineId, lineKind: "service", sourceLineIndex: index,
-        label: line.name, detail: "", quantity, unit: line.unit, unitPrice, amount,
-        originalQuantity: quantity, sourceQuantity: remainingSourceQuantity, allocatedSourceQuantity: remainingSourceQuantity, originalAmount: remainingAmount, amount: remainingAmount, quantity: remainingSourceQuantity,
+        label: line.name, detail: "", quantity: remainingSourceQuantity, unit: line.unit, unitPrice, amount: remainingAmount,
+        originalQuantity: quantity, sourceQuantity: remainingSourceQuantity, allocatedSourceQuantity: remainingSourceQuantity, originalAmount: remainingAmount,
       });
     }
     for (const [index, line] of order.lines.accessories.entries()) {
@@ -90,8 +90,8 @@ export function allocateGroupedInvoiceLines(
       const remainingAmount = Math.max(0, Math.round((amount - (previous?.amount ?? 0)) * 100) / 100);
       if (remainingAmount > 0 && remainingSourceQuantity > 0) sourceLines.push({
         orderId: order.id, orderNumber: order.number, orderLineId, lineKind: "accessory", sourceLineIndex: index,
-        label: line.label || "Accessoire", detail: "", quantity, unit: "unité", unitPrice, amount,
-        originalQuantity: quantity, originalAmount: amount,
+        label: line.label || "Accessoire", detail: "", quantity: remainingSourceQuantity, unit: "unité", unitPrice, amount: remainingAmount,
+        originalQuantity: quantity, sourceQuantity: remainingSourceQuantity, allocatedSourceQuantity: remainingSourceQuantity, originalAmount: remainingAmount,
       });
     }
   }
