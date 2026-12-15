@@ -24,7 +24,7 @@ export function GroupedInvoiceCollectionPanel({invoices,payments,onCollect}:{inv
  const parsed1=Number(amount1),parsed2=Number(amount2);
  const valid1=amount1.trim()!==""&&Number.isFinite(parsed1)&&parsed1>0;
  const valid2=!useSecond||(amount2.trim()!==""&&Number.isFinite(parsed2)&&parsed2>0);
- const newTotal=Math.round((parsed1+(useSecond?parsed2:0))*100)/100;
+ const newTotal=(Math.round(parsed1*100)+(useSecond?Math.round(parsed2*100):0))/100;
  const exact=valid1&&valid2&&newTotal>0&&Math.round(newTotal*100)<=Math.round(total*100);
  const instrument1=method1==="Chèque"||method1==="Effet",instrument2=method2==="Chèque"||method2==="Effet";
  const instrumentsValid=(!instrument1||(reference1.trim()&&dueDate1))&&(!useSecond||!instrument2||(reference2.trim()&&dueDate2));
