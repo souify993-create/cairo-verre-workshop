@@ -412,8 +412,12 @@ export default function Home(){
    if(action==="confirmed"||action==="rejected"){
     setGroupedCustomerPayments(current=>current.map(payment=>payment.id===paymentId?{...payment,status:action}:payment));
    }else{
-    setGroupedCustomerPayments(current=>current.filter(payment=>payment.id!==paymentId));
-    setGroupedPaymentAllocations(current=>current.filter(allocation=>allocation.payment_id!==paymentId));
+    setGroupedCustomerInvoices(current=>current.filter(invoice=>invoice.id!==String(row.invoice_id)));
+    setGroupedCustomerPayments(current=>current.filter(payment=>payment.invoiceId!==String(row.invoice_id)));
+    setGroupedPaymentAllocations(current=>current.filter(allocation=>allocation.invoice_id!==String(row.invoice_id)));
+    // Reload the Caisse so every order touched only by this deleted invoice
+    // becomes selectable again, with its full unpaid balance restored.
+    window.setTimeout(()=>window.location.reload(),150);
    }
    return true;
   }catch(error){alert("Impossible de mettre à jour le chèque ou l’effet : "+(error instanceof Error?error.message:"Erreur de synchronisation."));return false;}
