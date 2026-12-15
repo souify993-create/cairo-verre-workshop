@@ -25,7 +25,7 @@ export type AllocatedInvoiceLine = {
   originalAmount: number;
 };
 
-export type ExistingLineAllocation = { orderLineId: string; sourceQuantity: number; amount: number };
+export type ExistingLineAllocation = { orderLineId: string; orderId: string; sourceQuantity: number; amount: number };
 
 /**
  * Allocates a requested invoice value over delivered orders and their original
