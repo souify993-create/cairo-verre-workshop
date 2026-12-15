@@ -1,0 +1,106 @@
+import { areaM2, type AccessoryLine, type GlassLine, type ServiceLine } from "./calculations";
+
+export type InvoiceAllocationOrder = {
+  id: string;
+  number: string;
+  lines: { glass: GlassLine[]; services: ServiceLine[]; accessories: AccessoryLine[] };
+};
+
+export type AllocatedInvoiceLine = {
+  orderId: string;
+  orderNumber: string;
+  lineKind: "glass" | "service" | "accessory";
+  sourceLineIndex: number;
+  label: string;
+  detail: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  amount: number;
+  originalQuantity: number;
+  originalAmount: number;
+};
+
+/**
+ * Allocates a requested invoice value over delivered orders and their original
+ * lines in the order supplied by the caller. Partial lines are represented as
+ * proportional quantities; source orders are never mutated.
+ *
+ * All monetary decisions are made in integer cents so the invoice total is exact.
+ */
+export function allocateGroupedInvoiceLines(
+  orders: InvoiceAllocationOrder[],
+  requestedTotal: number,
+): AllocatedInvoiceLine[] {
+  if (!Number.isFinite(requestedTotal) || requestedTotal <= 0) {
+    throw new Error("Le montant de la facture doit être supérieur à zéro.");
+  }
+  if (!orders.length) throw new Error("Sélectionnez au moins une commande.");
+
+  const requestedCents = Math.round(requestedTotal * 100);
+  const sourceLines: AllocatedInvoiceLine[] = [];
+
+  for (const order of orders) {
+    for (const [index, line] of order.lines.glass.entries()) {
+      const quantity = Number(line.quantity);
+      const unitPrice = Number(line.pricePerM2);
+      const billedQuantity = areaM2(Number(line.widthMm), Number(line.heightMm), quantity);
+      const amount = Math.round(billedQuantity * unitPrice * 100) / 100;
+      if (amount > 0) sourceLines.push({
+        orderId: order.id, orderNumber: order.number, lineKind: "glass", sourceLineIndex: index,
+        label: line.label || "Vitrage",
+        detail: (Number(line.widthMm) / 1000).toFixed(2) + " × " + (Number(line.heightMm) / 1000).toFixed(2) + " m",
+        quantity: billedQuantity, unit: "m²", unitPrice, amount, originalQuantity: billedQuantity, originalAmount: amount,
+      });
+    }
+    for (const [index, line] of order.lines.services.entries()) {
+      const quantity = Number(line.quantity);
+      const unitPrice = Number(line.unitPrice);
+      const amount = Math.round(quantity * unitPrice * 100) / 100;
+      if (amount > 0) sourceLines.push({
+        orderId: order.id, orderNumber: order.number, lineKind: "service", sourceLineIndex: index,
+        label: line.name, detail: "", quantity, unit: line.unit, unitPrice, amount,
+        originalQuantity: quantity, originalAmount: amount,
+      });
+    }
+    for (const [index, line] of order.lines.accessories.entries()) {
+      const quantity = Number(line.quantity);
+      const unitPrice = Number(line.unitPrice);
+      const amount = Math.round(quantity * unitPrice * 100) / 100;
+      if (amount > 0) sourceLines.push({
+        orderId: order.id, orderNumber: order.number, lineKind: "accessory", sourceLineIndex: index,
+        label: line.label || "Accessoire", detail: "", quantity, unit: "unité", unitPrice, amount,
+        originalQuantity: quantity, originalAmount: amount,
+      });
+    }
+  }
+
+  const availableCents = sourceLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
+  if (requestedCents > availableCents) {
+    throw new Error("Le montant demandé dépasse la valeur encore disponible des commandes sélectionnées.");
+  }
+
+  let remainingCents = requestedCents;
+  const allocations: AllocatedInvoiceLine[] = [];
+  for (const source of sourceLines) {
+    if (remainingCents <= 0) break;
+    const sourceCents = Math.round(source.amount * 100);
+    const allocatedCents = Math.min(sourceCents, remainingCents);
+    if (allocatedCents <= 0) continue;
+    const ratio = allocatedCents / sourceCents;
+    const quantity = allocatedCents === sourceCents
+      ? source.quantity
+      : Math.round(source.quantity * ratio * 1_000_000) / 1_000_000;
+    allocations.push({
+      ...source,
+      quantity,
+      amount: allocatedCents / 100,
+    });
+    remainingCents -= allocatedCents;
+  }
+
+  if (remainingCents !== 0) {
+    throw new Error("Impossible de répartir exactement le montant demandé sur les lignes.");
+  }
+  return allocations;
+}
