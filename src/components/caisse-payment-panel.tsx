@@ -85,7 +85,7 @@ export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCrea
    {customer&&!customerOrders.length&&customerBalanceOrders.length===0&&<div className="empty-inline" style={{marginTop:12}}>Aucun solde restant à régler pour ce client.</div>}
    {customerOrders.length>0&&<div style={{marginTop:16}}>
     <div className="panel-heading"><div><h3>Commandes disponibles</h3><p>Cochez les commandes à réunir dans la même facture.</p></div><strong>{selectedIds.length} sélectionnée(s)</strong></div>
-    <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr><th></th><th>Commande</th><th>Date</th><th style={{textAlign:"right"}}>Total TTC</th></tr></thead><tbody>{customerOrders.map(o=><tr key={o.id} style={{borderTop:"1px solid #e7ecee"}}><td><input type="checkbox" checked={selectedIds.includes(o.id)} onChange={()=>toggleOrder(o.id)}/></td><td><strong>{o.number}</strong></td><td>{o.createdAt.slice(0,10)}</td><td style={{textAlign:"right"}}>{money(o.totalTTC)}</td></tr>)}</tbody></table></div>
+    <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><thead><tr><th></th><th>Commande</th><th>Date</th><th style={{textAlign:"right"}}>Valeur non facturée</th></tr></thead><tbody>{customerOrders.map(o=>{const already=existingLineAllocations.filter(item=>item.orderId===o.id).reduce((sum,item)=>sum+item.amount,0);return <tr key={o.id} style={{borderTop:"1px solid #e7ecee"}}><td><input type="checkbox" checked={selectedIds.includes(o.id)} onChange={()=>toggleOrder(o.id)}/></td><td><strong>{o.number}</strong></td><td>{o.createdAt.slice(0,10)}</td><td style={{textAlign:"right"}}>{money(Math.max(0,o.totalTTC-already))}</td></tr>;})}</tbody></table></div>
    </div>}
    {selectedOrders.length>0&&<div style={{marginTop:18}}>
     <div className="summary-line"><span>Valeur encore disponible · {selectedOrders.length} commande(s)</span><strong>{money(total)}</strong></div>
@@ -115,7 +115,7 @@ export function CaissePaymentPanel({orders,invoices=[],invoicePayments=[],onCrea
       setSaving(true);
       try{
        const result=await onCreateGroupedInvoice(selectedOrders,allocationsPreview,payments);
-       if(result){setInvoicedOrderIds(ids=>ids);onInvoicedOrderIdsChange?.([...new Set([...groupedTouchedOrderIds,...allocationsPreview.map(line=>line.orderId)])]);printInvoice(printWindow,result,selectedOrders,allocationsPreview,payments);setSelectedIds([]);setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
+       if(result){onInvoicedOrderIdsChange?.([...new Set([...groupedTouchedOrderIds,...allocationsPreview.map(line=>line.orderId)])]);printInvoice(printWindow,result,selectedOrders,allocationsPreview,payments);setSelectedIds([]);setInvoiceAmount("");setAmount1("");setAmount2("");setReference1("");setReference2("");setDueDate1("");setDueDate2("");}
        else printWindow.close();
       }catch(error){printWindow.close();throw error;}
       finally{setSaving(false);}
