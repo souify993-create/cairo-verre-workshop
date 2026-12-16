@@ -395,7 +395,7 @@ export default function Home(){
   return persistCloudState({...workshop,customers,orders},nextDrafts);
  };
  const addAccessoryPurchase=async(purchase:{accessoryId:string;label:string;quantity:number})=>{if(!Number.isFinite(purchase.quantity)||purchase.quantity<=0)return;await saveWorkshop({...workshop,accessoryPurchases:[...workshop.accessoryPurchases,{...purchase,id:crypto.randomUUID()}]});};
- const addExpense=async(expense:ExpenseRecord)=>{await saveWorkshop({...workshop,expenses:[expense,...(workshop.expenses||[])]});};
+ const addExpense=async(expense:ExpenseRecord)=>saveWorkshop({...workshop,expenses:[expense,...(workshop.expenses||[])]});
  const supplierAccessoryPurchases=(invoice:WorkshopStore["supplierInvoices"][number])=>invoice.lines.filter(line=>line.kind==="accessory"||(line.kind===undefined&&invoice.category==="accessory")).map(line=>{const key=line.label.trim().toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"accessoire-sans-nom";return {id:crypto.randomUUID(),accessoryId:key,label:line.label.trim(),quantity:line.quantity,supplierInvoiceId:invoice.id};});
  const rememberSupplier=(name:string)=>setSupplierNames(current=>[...new Set([...current,name.trim()].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fr")));
  const updateSupplierInvoice=async(invoice:WorkshopStore["supplierInvoices"][number])=>{const additions=supplierAccessoryPurchases(invoice);const saved=await saveWorkshop({...workshop,supplierInvoices:workshop.supplierInvoices.map(x=>x.id===invoice.id?invoice:x),accessoryPurchases:[...workshop.accessoryPurchases.filter(p=>p.supplierInvoiceId!==invoice.id),...additions]});if(saved)rememberSupplier(invoice.supplier);return saved;};
