@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import type { CashMovement, PaymentMethod } from "@/lib/ledger";
 import { deriveExpenseMovements, type ExpenseRecord } from "@/lib/operations";
-import { derivePayrollMovements, type Employee, type PayrollWeek } from "@/lib/payroll";
+import type { Employee, PayrollWeek } from "@/lib/payroll";
 
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
 const methods:PaymentMethod[]=["Espèces","Virement","Chèque","Effet"];
@@ -11,15 +11,14 @@ const today=()=>{const now=new Date();return [now.getFullYear(),String(now.getMo
 export function JournalierPanel({movements,scheduledMovements=[],expenses,employees,payrollWeeks}:{movements:CashMovement[];scheduledMovements?:CashMovement[];expenses:ExpenseRecord[];employees:Employee[];payrollWeeks:PayrollWeek[]}){
  const [date,setDate]=useState(today);
  const dailyExpenses=useMemo(()=>deriveExpenseMovements(expenses,date),[expenses,date]);
- const payrollMovements=useMemo(()=>derivePayrollMovements(payrollWeeks,employees),[payrollWeeks,employees]);
- const allMovements=useMemo(()=>[...movements,...scheduledMovements,...dailyExpenses,...payrollMovements],[movements,scheduledMovements,dailyExpenses,payrollMovements]);
+ const allMovements=useMemo(()=>[...movements,...scheduledMovements,...dailyExpenses],[movements,scheduledMovements,dailyExpenses]);
  const dated=useMemo(()=>allMovements.filter(m=>m.date===date),[allMovements,date]);
  const undated=useMemo(()=>allMovements.filter(m=>!m.date),[allMovements]);
  const incoming=dated.filter(m=>m.direction==="Entrée").reduce((s,m)=>s+m.amount,0);
  const outgoing=dated.filter(m=>m.direction==="Sortie").reduce((s,m)=>s+m.amount,0);
  return <div className="content journalier-content">
   <div className="journalier-print-date">{new Date(date+"T00:00:00").toLocaleDateString("fr-FR")}</div>
-  <div className="intro print-hide"><div><h2>Journalier · Entrée / Sortie</h2><p>Les charges et salaires sont répartis par jour ; les avances sont déduites du salaire pour éviter tout double comptage.</p></div><div className="intro-actions print-hide"><label className="field"><span>Date du journal</span><input className="text-input" type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><button className="add-btn" onClick={()=>window.print()}>Imprimer le journal</button></div></div>
+  <div className="intro print-hide"><div><h2>Journalier · Entrée / Sortie</h2><p>Les dépenses sont enregistrées au montant réel, une seule fois à leur date.</p></div><div className="intro-actions print-hide"><label className="field"><span>Date du journal</span><input className="text-input" type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><button className="add-btn" onClick={()=>window.print()}>Imprimer le journal</button></div></div>
   <section className="panel journalier-totals">
    <div className="summary-line"><span>Total Entrée</span><strong className="amount-in">{money(incoming)}</strong></div>
    <div className="summary-line"><span>Total Sortie</span><strong className="amount-out">{money(outgoing)}</strong></div>
