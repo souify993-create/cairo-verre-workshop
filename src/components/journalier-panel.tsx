@@ -39,7 +39,7 @@ export function JournalierPanel({movements,scheduledMovements=[],expenses,employ
     </div>
    </section>;
   })}
-  {undated.length>0&&<section className="panel"><div className="panel-heading"><div><h3>Date non renseignée</h3><p>حركات قديمة لا تحتوي على تاريخ التحصيل أو الأداء؛ لم نُسند إليها تاريخاً من عندنا.</p></div><strong>{money(undated.reduce((s,m)=>s+(m.direction==="Entrée"?m.amount:-m.amount),0))}</strong></div>{undated.map((m,i)=><div className="saved-draft" key={m.orderId+"-undated-"+i}><div><strong>{m.reference} · {m.kind}</strong><span>{m.counterparty||"—"} · {m.method} · {m.direction}</span></div><strong className={m.direction==="Entrée"?"amount-in":"amount-out"}>{money(m.amount)}</strong></div>)}</section>}
-  {!dated.length&&!undated.length&&<section className="panel"><div className="empty-inline">لا توجد حركات مسجلة.</div></section>}
+  {undated.length>0&&<section className="panel"><div className="panel-heading"><div><h3>Date non renseignée</h3><p>Anciennes opérations sans date de règlement ou de paiement.</p></div><strong>{money(undated.reduce((s,m)=>s+(m.direction==="Entrée"?m.amount:-m.amount),0))}</strong></div>{undated.map((m,i)=><div className="saved-draft" key={m.orderId+"-undated-"+i}><div><strong>{m.reference} · {m.kind}</strong><span>{m.counterparty||"—"} · {m.method} · {m.direction}</span></div><strong className={m.direction==="Entrée"?"amount-in":"amount-out"}>{money(m.amount)}</strong></div>)}</section>}
+  {!dated.length&&!undated.length&&<section className="panel"><div className="empty-inline">Aucun mouvement enregistré.</div></section>}
  </div>;
 }
