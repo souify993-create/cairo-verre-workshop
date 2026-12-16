@@ -18,7 +18,6 @@ import { CaissePaymentPanel, type GroupedInvoicePaymentInput } from "@/component
 import { ChequesEffetsPanel } from "@/components/cheques-effets-panel";
 import { ExpensesPanel } from "@/components/expenses-panel";
 import type { ExpenseRecord } from "@/lib/operations";
-import { derivePayrollCashMovements } from "@/lib/payroll";
 import { PersonnelPanel } from "@/components/personnel-panel";
 import { AdminLogin } from "@/components/admin-login";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
@@ -182,7 +181,7 @@ export default function Home(){
   ...ledger.cashMovements,
   ...groupedCustomerPayments.filter(payment=>payment.status==="confirmed").map(payment=>({orderId:payment.invoiceId,reference:payment.invoiceNumber,method:payment.method,direction:"Entrée" as const,amount:payment.amount,kind:"Paiement" as const,counterparty:payment.customer,date:payment.dueDate||payment.date}))
  ],[ledger,groupedCustomerPayments]);
- const cashMovements=useMemo(()=>[...customerSupplierCashMovements,...derivePayrollCashMovements(workshop.payrollWeeks||[],workshop.employees||[])],[customerSupplierCashMovements,workshop.payrollWeeks,workshop.employees]);
+ const cashMovements=customerSupplierCashMovements;
 
  const printDocument=(d:Pick<Draft,"number"|"customer"|"glass"|"services"|"accessories"|"total">,kind:"Devis"|"BP"|"BL"|"Facture")=>printDraft(d,kind,workshop.customers?.find(c=>c.name.trim().toLocaleLowerCase("fr")===d.customer.trim().toLocaleLowerCase("fr"))?.ice);
  const orderRows=useMemo(()=>[
