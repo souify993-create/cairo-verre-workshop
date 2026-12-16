@@ -163,3 +163,15 @@ test("purchase service dimensions and selected units survive store decoding", ()
   assert.equal(decoded.supplierInvoices[0].lines[0].unit, "m²");
   assert.equal(decoded.supplierInvoices[0].lines[1].unit, "ml");
 });
+
+
+test("all expense categories used by the form survive shared-store decoding", () => {
+  const categories = ["Salaire", "Avance", "Loyer", "Carburant", "Transport", "Autre"];
+  const expenses = categories.map((category, index) => ({
+    id: `expense-${index}`, name: category === "Autre" ? "Réparation" : category,
+    category, amount: 100 + index, frequency: "Jour", paymentMethod: "Espèces", startDate: "2026-12-16",
+  }));
+  const decoded = decodeWorkshopStore(JSON.stringify({ version: 1, orders: [], accessoryPurchases: [], expenses }));
+  assert.equal(decoded.expenses.length, categories.length);
+  assert.equal(decoded.expenses.find(expense => expense.category === "Autre")?.name, "Réparation");
+});
