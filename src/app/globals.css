@@ -249,3 +249,20 @@
 .purchase-delete-dialog .app-dialog-actions{gap:9px;flex-wrap:wrap}
 .purchase-delete-dialog .app-dialog-actions button{min-height:40px}
 @media(max-width:480px){.purchase-delete-dialog{width:min(100%,420px)}.purchase-delete-dialog .app-dialog-actions{display:grid;grid-template-columns:1fr 1fr}.purchase-delete-dialog .app-dialog-actions button{padding:9px 10px;font-size:12px}}
+
+/* Simple attendance sheet status colors */
+.attendance-cell{transition:background .15s ease}
+.attendance-present{background:#effaf3!important}
+.attendance-absent{background:#fff0ef!important}
+.attendance-special{background:#fff5e8!important}
+.attendance-entry{display:flex;align-items:center;justify-content:center;gap:4px}
+.attendance-present .team-hours input{border-color:#9bd8ad;background:#f8fffa;color:#176b35}
+.attendance-absent .team-hours input{border-color:#f0aaa5;background:#fff9f8;color:#a62c25}
+.attendance-special .team-hours input{border-color:#edc17e;background:#fffaf1;color:#9b5b0c}
+.attendance-special{color:#9b5b0c}
+.attendance-special{border:1px solid #edc17e;background:#fff7e9;border-radius:6px;min-width:24px;height:27px;font-size:10px;font-weight:800;cursor:pointer}
+.attendance-special.selected{background:#e99b37;color:#fff;border-color:#e99b37}
+.attendance-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;color:#71839a;font-size:11px}
+.attendance-legend span{display:inline-flex;align-items:center;gap:6px}
+.attendance-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.present-dot{background:#2da65b}.absent-dot{background:#dc5149}.special-dot{background:#e99b37}
