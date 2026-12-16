@@ -12,23 +12,12 @@ export function attendanceHours(day:AttendanceDay,employee:Employee):number {
  if(day.status==="special")return nonnegative(employee.weeklyHours||0)/6;
  return nonnegative(day.hours);
 }
-export function summarizePayroll(week:PayrollWeek,employee:Employee,previousWeeks:PayrollWeek[]=[]):PayrollSummary{
+export function summarizePayroll(week:PayrollWeek,employee:Employee,_previousWeeks:PayrollWeek[]=[]):PayrollSummary{
  const weeklyHours=nonnegative(employee.weeklyHours||0);
  const hourlyRate=weeklyHours>0?nonnegative(employee.weeklySalary)/weeklyHours:0;
- const prior=[...previousWeeks].filter(w=>w.employeeId===employee.id&&w.weekStart<week.weekStart).sort((a,b)=>a.weekStart.localeCompare(b.weekStart));
- let debt=0;
- for(const old of prior){
-  const hours=old.attendance.reduce((s,d)=>s+attendanceHours(d,employee),0);
-  const earned=hourlyRate*hours;
-  const advances=old.advances.reduce((s,a)=>s+nonnegative(a.amount),0);
-  debt=Math.max(0,debt+advances-earned);
- }
  const hours=week.attendance.reduce((s,d)=>s+attendanceHours(d,employee),0);
  const earned=hourlyRate*hours;
- const advances=week.advances.reduce((s,a)=>s+nonnegative(a.amount),0);
- const payable=Math.max(0,earned-debt-advances);
- const paid=week.salaryPayments.reduce((s,p)=>s+nonnegative(p.amount),0);
- return {earned,hours,advances,priorAdvanceDebt:debt,payable,paid,remaining:Math.max(0,payable-paid),advanceDebt:Math.max(0,debt+advances-earned)};
+ return {earned,hours,advances:0,priorAdvanceDebt:0,payable:earned,paid:0,remaining:earned,advanceDebt:0};
 }
 export function addSalaryPayment(week:PayrollWeek,employee:Employee,previousWeeks:PayrollWeek[],payment:SalaryPayment):PayrollWeek{
  if(!Number.isFinite(payment.amount)||payment.amount<=0)throw new Error("Le montant du salaire versé doit être supérieur à zéro.");
