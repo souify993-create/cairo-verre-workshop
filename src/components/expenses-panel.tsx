@@ -12,13 +12,13 @@ export function ExpensesPanel({expenses,onAdd,onDelete}:{expenses:ExpenseRecord[
   <section className="panel"><div className="panel-heading"><div><h3>Nouvelle dépense</h3><p>Pas de répartition automatique ni de périodicité.</p></div></div>
    <div className="form-grid" style={{gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:12}}>
     <label className="field"><span>Type</span><select className="text-input" value={category} onChange={e=>setCategory(e.target.value as ExpenseCategory)}>{categories.map(x=><option key={x}>{x}</option>)}</select></label>
-    {category==="Autre"&&<label className="field"><span>Nom du المصروف</span><input className="text-input" type="text" value={customName} onChange={e=>setCustomName(e.target.value)} placeholder="Ex. Réparation, nettoyage…"/></label>}
+    {category==="Autre"&&<label className="field"><span>Nom de la dépense</span><input className="text-input" type="text" value={customName} onChange={e=>setCustomName(e.target.value)} placeholder="Ex. Réparation, nettoyage…"/></label>}
     <label className="field"><span>Montant (DH)</span><input className="text-input" type="number" min="0" step="0.01" value={amount||""} onChange={e=>setAmount(Number(e.target.value))}/></label>
    </div>
    <button className="save-btn" onClick={submit} disabled={amount<=0||saving||(category==="Autre"&&!customName.trim())}>{saving?"Enregistrement…":"Enregistrer la dépense"}</button>
   </section>
   <section className="panel"><div className="panel-heading"><div><h3>Historique des dépenses</h3><p>Chaque opération est conservée avec son montant réel.</p></div></div>
-   {expenses.length?expenses.map(x=><div className="saved-draft" key={x.id}><div><strong>{x.name||x.category}</strong><span>{x.startDate}</span></div><div className="draft-actions"><strong>{money(x.amount)}</strong><button type="button" className="add-btn" onClick={()=>{if(window.confirm("Supprimer ce المصروف ?"))void onDelete(x.id);}}>Supprimer</button></div></div>):<div className="empty-inline">Aucune dépense enregistrée.</div>}
+   {expenses.length?expenses.map(x=><div className="saved-draft" key={x.id}><div><strong>{x.name||x.category}</strong><span>{x.startDate}</span></div><div className="draft-actions"><strong>{money(x.amount)}</strong><button type="button" className="add-btn" onClick={()=>{if(window.confirm("Supprimer cette dépense ?"))void onDelete(x.id);}}>Supprimer</button></div></div>):<div className="empty-inline">Aucune dépense enregistrée.</div>}
   </section>
  </div>;
 }
