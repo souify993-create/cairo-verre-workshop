@@ -440,10 +440,11 @@ export default function Home(){
   }catch(error){alert(error instanceof Error?error.message:"Erreur lors de la confirmation du devis.");}
   finally{setDeliverySaving(false);}
  };
-  const createGroupedCustomerInvoice=async(selectedOrders:StoredOrder[],allocations:AllocatedInvoiceLine[],payments:GroupedInvoicePaymentInput[])=>{
+  const createGroupedCustomerInvoice=async(selectedOrders:StoredOrder[],allocations:AllocatedInvoiceLine[],payments:GroupedInvoicePaymentInput[],billing:{type:"customer"|"company";companyName?:string;ice?:string})=>{
   try{
    if(selectedOrders.length===0||allocations.length===0)throw new Error("Sélectionnez au moins une ligne à facturer.");
    const customerName=selectedOrders[0].customer.trim();
+   if(billing.type==="company"&&(!billing.companyName?.trim()||!billing.ice?.trim()))throw new Error("Le nom de la société et son ICE sont obligatoires.");
    if(selectedOrders.some(order=>customerKey(order.customer)!==customerKey(customerName)))throw new Error("Les commandes doivent appartenir au même client.");
    if(selectedOrders.some(order=>order.status!=="delivered"))throw new Error("Toutes les commandes doivent être livrées.");
    const allocatedOrderIds=[...new Set(allocations.map(line=>line.orderId))];
@@ -458,6 +459,7 @@ export default function Home(){
    const allocationsPayload=allocations.map(line=>({...line}));
    const sourceData={
     customer:{name:customerName,phone:customerRecord?.phone||"",ice:customerRecord?.ice||"",rc:customerRecord?.rc||""},
+    billing:billing.type==="company"?{type:"company",companyName:billing.companyName!.trim(),ice:billing.ice!.trim()}:{type:"customer"},
     orders:invoicedOrders.map(order=>({id:order.id,number:order.number,customer:order.customer,createdAt:order.createdAt,totalTTC:order.totalTTC,lines:order.lines})),
     allocations:allocationsPayload,
     payments
