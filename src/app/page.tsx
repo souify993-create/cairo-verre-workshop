@@ -172,10 +172,11 @@ export default function Home(){
  useEffect(()=>{
   if(!isAdmin||!cloudReady||DEMO_MODE)return;
   let active=true;
-  void createSupabaseBrowserClient().from("cv_customer_opening_balance_payments").select("id,customer_id,method,amount,payment_date,status,reference,due_date").then(({data,error}:any)=>{
+  void (async()=>{
+   const {data,error}=await createSupabaseBrowserClient().from("cv_customer_opening_balance_payments").select("id,customer_id,method,amount,payment_date,status,reference,due_date");
    if(error)throw error;
    if(active)setOpeningBalancePayments((data||[]).map((r:any)=>({id:String(r.id),customer_id:String(r.customer_id),method:r.method,amount:Number(r.amount),payment_date:String(r.payment_date),status:r.status,reference:r.reference||undefined,due_date:r.due_date||undefined})));
-  }).catch(error=>console.error("Chargement des règlements des soldes initiaux impossible",error));
+  })().catch(error=>console.error("Chargement des règlements des soldes initiaux impossible",error));
   return()=>{active=false;};
  },[isAdmin,cloudReady]);
  const addOpeningBalancePayment=async(input:{customer_id:string;method:"Espèces"|"Virement"|"Chèque"|"Effet";amount:number;payment_date:string;status:"pending"|"confirmed";reference?:string;due_date?:string})=>{
