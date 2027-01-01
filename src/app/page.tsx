@@ -31,6 +31,7 @@ import { IndependentInvoicePanel } from "@/components/independent-invoice-panel"
 const DEMO_MODE = false;
 const nav=[{label:"Calcul",icon:Calculator},{label:"List commandes",icon:ClipboardList},{label:"La caisse",icon:Wallet},{label:"Journalier",icon:FileText},{label:"Chèque et effet",icon:ClipboardList},{label:"Clients & fournisseurs",icon:Users},{label:"Achat",icon:Package},{label:"Personnel",icon:Users},{label:"Stock",icon:Package},{label:"Dépense",icon:Wallet},{label:"Facture indépendante",icon:FileText}];
 const money=(n:number)=>new Intl.NumberFormat("fr-MA",{style:"currency",currency:"MAD",maximumFractionDigits:2}).format(n);
+const localDateKey=(value:string|Date)=>{const d=value instanceof Date?value:new Date(value);if(Number.isNaN(d.getTime()))return "";return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
 type GroupedCustomerInvoicePayment = {id:string;invoiceId:string;invoiceNumber:string;customer:string;method:"Espèces"|"Virement"|"Chèque"|"Effet";amount:number;status:"pending"|"confirmed"|"cancelled"|"rejected";date:string;dueDate?:string;reference?:string};
 type GroupedCustomerInvoiceRow = {id:string;invoice_number:string;customer_name:string;invoice_date:string;total_ttc:number;source_data?:any};
 type GroupedPaymentAllocation = {payment_id:string;invoice_id:string;order_id:string;amount:number};
@@ -75,6 +76,7 @@ export default function Home(){
  const measuredServices=useMemo(()=>services.map(s=>{const lines=s.groupId?glass.filter(line=>line.groupId===s.groupId):[];const quantity=s.groupId?serviceQuantityForGlassLines(s.name,lines):serviceQuantity(s.name,serviceWidth,serviceHeight,servicePieces);return {...s,unit:serviceUnit(s.name),widthMm:lines[0]?.widthMm??serviceWidth,heightMm:lines[0]?.heightMm??serviceHeight,pieces:lines.reduce((sum,line)=>sum+line.quantity,0)||servicePieces,quantity};}),[services,glass,serviceWidth,serviceHeight,servicePieces]);
  const [drafts,setDrafts]=useState<Draft[]>([]),[saved,setSaved]=useState(false),[editingId,setEditingId]=useState<string|null>(null);
  const [orderFilter,setOrderFilter]=useState<"all"|"draft"|"cancelled"|"delivered">("draft"),[orderPage,setOrderPage]=useState(1),[orderSearch,setOrderSearch]=useState("");
+ const [deliveredDate,setDeliveredDate]=useState(()=>localDateKey(new Date()));
  const [cashPage,setCashPage]=useState(1),[caisseTab,setCaisseTab]=useState<"journal"|"balances">("balances");
  const [groupedInvoicedOrderIds,setGroupedInvoicedOrderIds]=useState<string[]>([]);
  const [editingDeliveredId,setEditingDeliveredId]=useState<string|null>(null);
@@ -188,7 +190,7 @@ export default function Home(){
   ...drafts.map(d=>({kind:"draft" as const,id:d.id,number:d.number,customer:d.customer,createdAt:d.createdAt,total:d.total,draft:d})),
   ...workshop.orders.map(o=>({kind:"order" as const,id:o.id,number:o.number,customer:o.customer,createdAt:o.createdAt,total:o.totalTTC,status:o.status,order:o})),
  ].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),[drafts,workshop.orders]);
- const filteredOrderRows=useMemo(()=>orderRows.filter(row=>(orderFilter==="all"|| (row.kind==="draft"?"draft":row.status)===orderFilter)&&(!orderSearch.trim()||(row.number+" "+row.customer).toLocaleLowerCase("fr").includes(orderSearch.trim().toLocaleLowerCase("fr")))),[orderRows,orderFilter,orderSearch]);
+ const filteredOrderRows=useMemo(()=>orderRows.filter(row=>(orderFilter==="all"|| (row.kind==="draft"?"draft":row.status)===orderFilter)&&(orderFilter!=="delivered"|| (row.kind==="order"&&localDateKey(row.createdAt)===deliveredDate))&&(!orderSearch.trim()||(row.number+" "+row.customer).toLocaleLowerCase("fr").includes(orderSearch.trim().toLocaleLowerCase("fr")))),[orderRows,orderFilter,orderSearch,deliveredDate]);
  const orderPageCount=Math.max(1,Math.ceil(filteredOrderRows.length/20));
  const visibleOrderRows=filteredOrderRows.slice((Math.min(orderPage,orderPageCount)-1)*20,Math.min(orderPage,orderPageCount)*20);
  const sortedCashMovements=useMemo(()=>cashMovements.map((movement,index)=>({movement,index})).sort((a,b)=>(Date.parse(b.movement.date||"")||0)-(Date.parse(a.movement.date||"")||0)||b.index-a.index).map(item=>item.movement),[cashMovements]);
@@ -550,6 +552,7 @@ export default function Home(){
   <div className="form-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:12,marginBottom:14}}>
    <div className="order-filter-bar" role="group" aria-label="Filtrer les commandes">{([{value:"draft",label:"Brouillon"},{value:"delivered",label:"Livrée"},{value:"all",label:"Tous"}] as const).map(item=><button key={item.value} className={"order-filter "+item.value+(orderFilter===item.value?" active":"")} onClick={()=>{setOrderFilter(item.value);setOrderPage(1);}}>{item.label}</button>)}</div>
    <label className="field"><span>Recherche</span><input className="text-input" value={orderSearch} onChange={e=>{setOrderSearch(e.target.value);setOrderPage(1);}} placeholder="N° commande #C… ou client"/></label>
+   {orderFilter==="delivered"&&<label className="field"><span>Date des commandes livrées</span><input className="text-input" type="date" value={deliveredDate} onChange={e=>{setDeliveredDate(e.target.value);setOrderPage(1);}}/></label>}
   </div>
   {visibleOrderRows.length?visibleOrderRows.map(row=>row.kind==="draft"?<div className="saved-draft" key={row.id}>
    <div><strong>{row.number} · {row.customer||"Client non renseigné"}</strong><span>Brouillon · {new Date(row.createdAt).toLocaleDateString("fr-FR")} · Total {money(row.total)}</span></div>
